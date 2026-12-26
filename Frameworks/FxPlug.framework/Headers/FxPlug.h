@@ -17,19 +17,37 @@ typedef struct FxRect {
 + (NSValue * _Nonnull)valueWithFxRect:(FxRect)rect;
 @end
 
-#pragma mark - FxScheduleInputsRequest
+#pragma mark - FxImageTileRequest
 
-typedef struct FxScheduleInputsRequest {
-    FxRect hostRect;
-    void * _Nullable internalContext;
-} FxScheduleInputsRequest;
+typedef NS_ENUM(NSUInteger, FxImageSource) {
+    kFxImageSource_Input = 0,
+    kFxImageSource_Parameter = 1,
+    kFxImageSource_TransitionA = 2,
+    kFxImageSource_TransitionB = 3
+};
 
-#pragma mark - Constants
+@interface FxImageTileRequest : NSObject <NSSecureCoding>
+@property (readonly) FxImageSource source;
+@property (readonly) CMTime requestTime;
+@property (readonly) BOOL includeLeadingFilters;
+@property (readonly) UInt32 parameterID;
+- (nullable instancetype)initWithSource:(FxImageSource)source
+                                   time:(CMTime)time
+                         includeFilters:(BOOL)includeFilters
+                            parameterID:(UInt32)parameterID;
+@end
 
-static NSString * const _Nonnull kFxPropertyKey_MayRemapTime = @"kFxPropertyKey_MayRemapTime";
-static NSString * const _Nonnull kFxPropertyKey_PixelTransformSupport = @"kFxPropertyKey_PixelTransformSupport";
-static NSString * const _Nonnull kFxPixelTransform_Supported = @"kFxPixelTransform_Supported";
-static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"kFxPropertyKey_NeedsFullBuffer";
+#pragma mark - Property Constants (Exact Apple FxPlug 4 Runtime Keys)
+
+static NSString * const _Nonnull kFxPropertyKey_MayRemapTime = @"MayRemapTime";
+static NSString * const _Nonnull kFxPropertyKey_PixelTransformSupport = @"PixelTransformSupport";
+static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"NeedsFullBuffer";
+
+typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
+    kFxPixelTransform_Full = 0,
+    kFxPixelTransform_ScaleTranslate = 1,
+    kFxPixelTransform_NotSupported = 2
+};
 
 #pragma mark - Protocols for Parameter APIs
 
@@ -82,28 +100,15 @@ static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"kFxPropertyK
 - (BOOL)getBoolValue:(BOOL * _Nonnull)value fromParameter:(UInt32)parameterID atTime:(CMTime)time;
 @end
 
-@protocol FxRenderEnvironmentAPI_v2 <NSObject>
-- (id<MTLDevice> _Nonnull)device;
-@end
-
-#pragma mark - FxImageTile & FxImage
+#pragma mark - FxImageTile
 
 @interface FxImageTile : NSObject
 @property (readonly) UInt64 deviceRegistryID;
 @property (readonly) FxRect tilePixelBounds;
 @property (readonly) FxRect imagePixelBounds;
 @property (readonly) IOSurfaceRef _Nullable ioSurface;
+@property (readonly) NSUInteger imageOrigin;
 - (nullable id<MTLTexture>)metalTextureForDevice:(id<MTLDevice> _Nonnull)device NS_SWIFT_NAME(metalTexture(for:));
-@end
-
-@interface FxImage : NSObject
-@property (readonly) UInt64 deviceRegistryID;
-@property (readonly) NSUInteger width;
-@property (readonly) NSUInteger height;
-@property (readonly) NSUInteger depth;
-@property (readonly) NSUInteger bytes;
-@property (readonly) FxRect bounds;
-@property (readonly) FxRect dod;
 @end
 
 #pragma mark - FxTileableEffect Protocol
@@ -116,11 +121,6 @@ static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"kFxPropertyK
              error:(NSError * _Nullable * _Nullable)error;
 
 - (BOOL)addParametersWithError:(NSError * _Nullable * _Nullable)error;
-
-- (BOOL)scheduleInputs:(FxScheduleInputsRequest * _Nonnull)scheduleInputsRequest
-       withPluginState:(NSData * _Nullable)pluginState
-                atTime:(CMTime)requestTime
-                 error:(NSError * _Nullable * _Nullable)error;
 
 - (BOOL)pluginState:(NSData * _Nullable * _Nonnull)pluginState
              atTime:(CMTime)renderTime
@@ -148,6 +148,12 @@ static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"kFxPropertyK
                    pluginState:(NSData * _Nullable)pluginState
                         atTime:(CMTime)renderTime
                          error:(NSError * _Nullable * _Nullable)error;
+
+@optional
+- (BOOL)scheduleInputs:(NSArray<FxImageTileRequest *> * _Nullable * _Nonnull)outputImageTileRequests
+       withPluginState:(NSData * _Nullable)pluginState
+                atTime:(CMTime)requestTime
+                 error:(NSError * _Nullable * _Nullable)error;
 
 @end
 

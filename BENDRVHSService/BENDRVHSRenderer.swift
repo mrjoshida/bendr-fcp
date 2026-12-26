@@ -16,11 +16,7 @@ enum BENDRVHSRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDRVHSFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDRVHS")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrVHS", from: library)
+        let pipeline = try context.computePipeline(named: "bendrVHS")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {

@@ -16,11 +16,7 @@ enum BENDRGradeRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDRGradeFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDRGrade")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrGrade", from: library)
+        let pipeline = try context.computePipeline(named: "bendrGrade")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {

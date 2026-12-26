@@ -17,8 +17,8 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
 
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
-            kFxPropertyKey_MayRemapTime: true,
-            kFxPropertyKey_PixelTransformSupport: kFxPixelTransform_Supported,
+            kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }
@@ -74,15 +74,6 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
         parmsApi.addFloatSlider(withName: "Grain Size", parameterID: CRTParamID.grainSize.rawValue, defaultValue: 1.0, parameterMin: 0.25, parameterMax: 4.0, sliderMin: 0.25, sliderMax: 4.0, delta: 0.05, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Grain Chroma", parameterID: CRTParamID.grainChroma.rawValue, defaultValue: 0.26, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "OSD Channel", parameterID: CRTParamID.osdShow.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
-    }
-
-    public func scheduleInputs(_ scheduleInputsRequest: UnsafeMutablePointer<FxScheduleInputsRequest>, withPluginState pluginState: Data?, at requestTime: CMTime) throws {
-        scheduleInputsRequest.addInput(0, with: requestTime)
-
-        // Previous frame for phosphor decay / interlace
-        let frameDuration = CMTime(value: 1001, timescale: 30000)
-        let prevTime = CMTimeSubtract(requestTime, frameDuration)
-        scheduleInputsRequest.addInput(0, with: prevTime)
     }
 
     public func pluginState(_ pluginState: AutoreleasingUnsafeMutablePointer<NSData?>, at renderTime: CMTime, quality qualityLevel: UInt) throws {
@@ -143,7 +134,7 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
             return
         }
 
-        let prevTile = sourceImages.count > 1 ? sourceImages[1] : srcTile
+        let prevTile: FxImageTile? = sourceImages.count > 1 ? sourceImages[1] : nil
         try BENDRCRTRenderer.render(destination: destinationImage, source: srcTile, previous: prevTile, params: params)
     }
 }

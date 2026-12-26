@@ -1,8 +1,8 @@
 import Cocoa
 
-@NSApplicationMain
+@main
 class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ aNotification: Notification) {
-        // Insert code here to initialize your application
+        // Wrapper app exists solely to host and register BENDRService.pluginkit with macOS PlugInKit.
     }
 }

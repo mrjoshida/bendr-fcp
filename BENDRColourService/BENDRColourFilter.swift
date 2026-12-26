@@ -17,8 +17,8 @@ public class BENDRColourFilter: NSObject, FxTileableEffect {
 
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
-            kFxPropertyKey_MayRemapTime: true,
-            kFxPropertyKey_PixelTransformSupport: kFxPixelTransform_Supported,
+            kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }
@@ -88,10 +88,6 @@ public class BENDRColourFilter: NSObject, FxTileableEffect {
         parmsApi.addFloatSlider(withName: "Line Feedback", parameterID: ColourParamID.mlineFb.rawValue, defaultValue: 0.92, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Line Window", parameterID: ColourParamID.mlineWin.rawValue, defaultValue: 32.0, parameterMin: 4.0, parameterMax: 128.0, sliderMin: 4.0, sliderMax: 128.0, delta: 1.0, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Line Color", parameterID: ColourParamID.mlineCol.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
-    }
-
-    public func scheduleInputs(_ scheduleInputsRequest: UnsafeMutablePointer<FxScheduleInputsRequest>, withPluginState pluginState: Data?, at requestTime: CMTime) throws {
-        scheduleInputsRequest.addInput(0, with: requestTime)
     }
 
     public func pluginState(_ pluginState: AutoreleasingUnsafeMutablePointer<NSData?>, at renderTime: CMTime, quality qualityLevel: UInt) throws {

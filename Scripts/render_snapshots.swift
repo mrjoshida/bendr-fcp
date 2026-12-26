@@ -35,17 +35,9 @@ let metalSources = [
     "Shared/Metal/BendrBlends.metal",
     "BENDRVHSService/Metal/BENDRVHS.metal",
     "BENDRCRTService/Metal/BENDRCRT.metal",
-    "BENDRFeedbackService/Metal/BENDRFeedback.metal",
     "BENDRColourService/Metal/BENDRColour.metal",
-    "BENDRScanService/Metal/BENDRScan.metal",
     "BENDRCorruptService/Metal/BENDRCorrupt.metal",
-    "BENDRMeltService/Metal/BENDRMelt.metal",
-    "BENDRDirtyService/Metal/BENDRDirty.metal",
-    "BENDRFlowService/Metal/BENDRFlow.metal",
     "BENDRSignalLabService/Metal/BENDRSignalLab.metal",
-    "BENDRSynthService/Metal/BENDRSynth.metal",
-    "BENDRTransitionService/Metal/BENDRTransition.metal",
-    "BENDRSpatialService/Metal/BENDRSpatial.metal",
     "BENDROpticsService/Metal/BENDROptics.metal",
     "BENDRGradeService/Metal/BENDRGrade.metal"
 ]
@@ -756,49 +748,17 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         var p = CRTParams()
         enc.setBytes(&p, length: MemoryLayout<CRTParams>.stride, index: 0)
     }),
-    ("BENDR_Feedback", "bendrFeedback", "feedback", { enc in
-        var p = FeedbackParams()
-        enc.setBytes(&p, length: MemoryLayout<FeedbackParams>.stride, index: 0)
-    }),
     ("BENDR_Colour", "bendrColour", "single", { enc in
         var p = ColourParams()
         enc.setBytes(&p, length: MemoryLayout<ColourParams>.stride, index: 0)
-    }),
-    ("BENDR_Scan", "bendrScan", "single", { enc in
-        var p = ScanParams()
-        enc.setBytes(&p, length: MemoryLayout<ScanParams>.stride, index: 0)
     }),
     ("BENDR_Corrupt", "bendrCorrupt", "single", { enc in
         var p = CorruptParams()
         enc.setBytes(&p, length: MemoryLayout<CorruptParams>.stride, index: 0)
     }),
-    ("BENDR_Melt", "bendrMelt", "melt", { enc in
-        var p = MeltParams()
-        enc.setBytes(&p, length: MemoryLayout<MeltParams>.stride, index: 0)
-    }),
-    ("BENDR_Dirty", "bendrDirty", "single", { enc in
-        var p = DirtyParams()
-        enc.setBytes(&p, length: MemoryLayout<DirtyParams>.stride, index: 0)
-    }),
-    ("BENDR_Flow", "bendrFlow", "flow", { enc in
-        var p = FlowParams()
-        enc.setBytes(&p, length: MemoryLayout<FlowParams>.stride, index: 0)
-    }),
     ("BENDR_SignalLab", "bendrSignalLab", "single", { enc in
         var p = SignalLabParams()
         enc.setBytes(&p, length: MemoryLayout<SignalLabParams>.stride, index: 0)
-    }),
-    ("BENDR_Synth", "bendrSynth", "single", { enc in
-        var p = SynthParams()
-        enc.setBytes(&p, length: MemoryLayout<SynthParams>.stride, index: 0)
-    }),
-    ("BENDR_Transition", "bendrTransition", "transition", { enc in
-        var p = TransitionParams()
-        enc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
-    }),
-    ("BENDR_Spatial", "bendrSpatial", "spatial", { enc in
-        var p = SpatialParams()
-        enc.setBytes(&p, length: MemoryLayout<SpatialParams>.stride, index: 0)
     }),
     ("BENDR_Optics", "bendrOptics", "single", { enc in
         var p = OpticsParams()
@@ -831,16 +791,6 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         p.bloom = 0.4
         enc.setBytes(&p, length: MemoryLayout<CRTParams>.stride, index: 0)
     }),
-    ("BENDR_Feedback_DrosteTunnel", "bendrFeedback", "feedback", { enc in
-        var p = FeedbackParams()
-        p.fbAmount = 0.9
-        p.fbZoom = 0.2
-        p.fbBlur = 0.06
-        p.fbNoise = 0.05
-        p.fbWrap = 1.0
-        p.fbNL = 1.0
-        enc.setBytes(&p, length: MemoryLayout<FeedbackParams>.stride, index: 0)
-    }),
     ("BENDR_Colour_RainbowRite", "bendrColour", "single", { enc in
         var p = ColourParams()
         p.colorize = 0.85
@@ -850,49 +800,6 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         p.glow = 0.45
         p.contrast = 1.15
         enc.setBytes(&p, length: MemoryLayout<ColourParams>.stride, index: 0)
-    }),
-    ("BENDR_Melt_GravityDrip", "bendrMelt", "melt", { enc in
-        var p = MeltParams()
-        p.meltMode = 3.0
-        p.edgeAmt = 1.6
-        p.edgeHold = 0.92
-        p.edgeWidth = 0.4
-        p.edgeCreep = 0.8
-        p.edgeChroma = 0.85
-        p.meltHue = 0.15
-        enc.setBytes(&p, length: MemoryLayout<MeltParams>.stride, index: 0)
-    }),
-    ("BENDR_Flow_CurlNoise", "bendrFlow", "flow", { enc in
-        var p = FlowParams()
-        p.flowField = 2.0
-        p.moshVec = 0.85
-        p.flowGain = 1.8
-        p.flowCurl = 0.7
-        p.flowEdge = 1.0
-        p.mosh = 0.3
-        enc.setBytes(&p, length: MemoryLayout<FlowParams>.stride, index: 0)
-    }),
-    ("BENDR_Synth_SpiralDrive", "bendrSynth", "single", { enc in
-        var p = SynthParams()
-        p.shape = 2.0
-        p.wave = 1.0
-        p.colmode = 2.0
-        p.genFreqX = 0.3
-        p.genFoldN = 6.0
-        p.genRate = 0.12
-        p.genSpread = 1.5
-        p.genHue = 0.1
-        p.genSat = 1.0
-        p.genFold = 0.25
-        enc.setBytes(&p, length: MemoryLayout<SynthParams>.stride, index: 0)
-    }),
-    ("BENDR_Spatial_80sTriangle", "bendrSpatial", "spatial", { enc in
-        var p = SpatialParams()
-        p.kaleido = 1.0
-        p.kaleidoN = 3.0
-        p.kaleidoRot = 0.15
-        p.srcZoom = 0.15
-        enc.setBytes(&p, length: MemoryLayout<SpatialParams>.stride, index: 0)
     }),
     ("BENDR_Optics_CamcorderHUD", "bendrOptics", "single", { enc in
         var p = OpticsParams()

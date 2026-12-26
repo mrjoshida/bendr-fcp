@@ -73,7 +73,6 @@ kernel void bendrVHS(
     if (gid.x >= outTex.get_width() || gid.y >= outTex.get_height()) return;
 
     constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
-    constexpr sampler point_s(coord::pixel, address::clamp_to_edge, filter::nearest);
 
     float2 u_res = float2(outTex.get_width(), outTex.get_height());
     float2 uv = (float2(gid) + 0.5) / u_res;
