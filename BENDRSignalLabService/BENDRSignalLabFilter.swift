@@ -17,8 +17,8 @@ public class BENDRSignalLabFilter: NSObject, FxTileableEffect {
 
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
-            kFxPropertyKey_MayRemapTime: true,
-            kFxPropertyKey_PixelTransformSupport: kFxPixelTransform_Supported,
+            kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }
@@ -71,10 +71,6 @@ public class BENDRSignalLabFilter: NSObject, FxTileableEffect {
         ], parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Field > Warp", parameterID: SignalLabParamID.fieldWarp.rawValue, defaultValue: 0.0, parameterMin: -1.0, parameterMax: 1.0, sliderMin: -1.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Field > Hue", parameterID: SignalLabParamID.fieldHue.rawValue, defaultValue: 0.0, parameterMin: -1.0, parameterMax: 1.0, sliderMin: -1.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
-    }
-
-    public func scheduleInputs(_ scheduleInputsRequest: UnsafeMutablePointer<FxScheduleInputsRequest>, withPluginState pluginState: Data?, at requestTime: CMTime) throws {
-        scheduleInputsRequest.addInput(0, with: requestTime)
     }
 
     public func pluginState(_ pluginState: AutoreleasingUnsafeMutablePointer<NSData?>, at renderTime: CMTime, quality qualityLevel: UInt) throws {

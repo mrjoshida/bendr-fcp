@@ -1,175 +1,67 @@
 # BENDR Effects for Final Cut Pro
 
-FxPlug 4 plugin suite porting [BENDR](https://bendr.allmyfriendsaresynths.com)'s circuit-bent video processing to Final Cut Pro.
+Native FxPlug 4 plugin suite bringing [BENDR](https://github.com/mrjoshida/bendr)'s stateless, single-frame analog and glitch finishing stages directly into Final Cut Pro as one unified **`BENDR.app` + `BENDRService.pluginkit`** bundle with precompiled Metal shaders (`default.metallib`).
 
-## Plugins
+## Core 7 Stateless Plugins
 
-### Phase 1 — Core Foundations
-| Plugin | Type | Description |
+These 7 plugins map cleanly to FxPlug 4's stateless single-frame `FxTileableEffect` model with zero cross-frame feedback hacks:
+
+| Plugin | UUID | Description |
 |--------|------|-------------|
-| **BENDR VHS** | Filter | VHS tape degradation, NTSC composite signal artifacts, sync corruption |
-| **BENDR CRT** | Filter | CRT monitor emulation: scanlines, shadow masks, barrel distortion, phosphor, overlays |
-| **BENDR Feedback** | Filter | Recursive video feedback tunnels with spatial/color transforms |
+| **BENDR Grade** | `F9A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78` | Full v39 color grade: exposure, levels, contrast, gamma, YIQ hue/vibrance/saturation, warmth/tint, channel swap/isolate, false color, Oklab spot threshold, 9 luma-sorted palettes, and Bayer/hash dithering |
+| **BENDR Optics** | `F8A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A77` | Lens chromatic aberration, anamorphic streaks, optical bloom, film halation, photochemical 35mm CMY grain, light leaks, dirty glass, and retro camcorder HUD |
+| **BENDR CRT** | `B4C2D1E0-4567-4890-ABCD-EF0123456781` | CRT monitor scanlines, aperture grille/slot/triad shadow masks, screen curvature, bezel, 35mm CMY grain, and Frame Guard (Free / Protected / Strict) |
+| **BENDR VHS** | `B4C2D1E0-4567-4890-ABCD-EF0123456780` | VHS tape degradation, per-scanline PLL sync tear/jitter, NTSC composite chroma bleed, dot crawl, dropouts, and multi-generation loss |
+| **BENDR Colour** | `C1A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78` | Video-mixer color processing, bent enhancer isolines, differentiators, rainbow colorizer, RGB split, solarize, and posterize |
+| **BENDR Corrupt** | `C3A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A7A` | Pixel sorting, macroblock shift, 8x8 DCT quantization crush, halftone dot matrix, and FM warp |
+| **BENDR Signal Lab** | `F4A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A73` | NTSC crosstalk, FM carrier modulation, slitscan, PNG filter avalanche, 1-bit Bayer dither, moire, and snow |
 
-### Phase 2 — Color & Scan Processing
-| Plugin | Type | Description |
-|--------|------|-------------|
-| **BENDR Colour** | Filter | Video-mixer color processing, bent enhancer isolines, differentiators, and function generators |
-| **BENDR Scan** | Filter | Cathode-ray deflection, 3D raster geometry, Lissajous and wobble modulation |
-| **BENDR Corrupt** | Filter | Pixel sorting, DCT block compression artifacts, halftone dotting, and drift glitching |
-
-### Phase 3 — Flow, Melt, Dirty & Signal Lab
-| Plugin | Type | Description |
-|--------|------|-------------|
-| **BENDR Melt** | Filter | Organic analog/digital hybrid feedback smear, edge melt, and motion-reactive melting |
-| **BENDR Dirty** | Filter | Hardware desk failure, crossbar switching faults, timebase knock, and transient noise |
-| **BENDR Flow** | Filter | Optical flow advection, datamosh, vector fields (Motion, Contour, Curl Noise, Spiral), and turbulence swirl |
-| **BENDR Signal Lab** | Filter | Glitch & signal synthesis: sparse jitter, FM carrier modulation, slitscan, PNG filter avalanche, NTSC crosstalk, and 1-bit Bayer dither |
-
-### Phase 4 — Synth, Transitions, Spatial & Optics
-| Plugin | Type | Description |
-|--------|------|-------------|
-| **BENDR Synth** | Generator / Filter | Video synthesizer: quadrature oscillators, wavefolder, cross-FM, comparators, and domain warping |
-| **BENDR Transition** | Transition / Filter | Circuit-bent mixer transitions: wipes, slide, stretch, keyer dissolve, and 24 blend modes |
-| **BENDR Spatial** | Filter | Multi-grid arrays, kaleidoscopic N-fold symmetries, camera shake, and time displacement mapping |
-| **BENDR Optics** | Filter | Lens chromatic aberration, film halation, optical bloom, 35mm photochemical grain, light leaks, dirty glass, and retro camcorder HUD |
-
-### Phase 5: Color Grade & BENDR v39 Parity
-| Plugin | Type | Description |
-|--------|------|-------------|
-| **BENDR Grade** | Filter | Full v39 color grade: exposure, black/white levels, contrast, gamma, YIQ hue/vibrance/saturation, warmth/tint, channel swap/isolate, false color, Oklab spot threshold, 9 luma-sorted palettes, and Bayer/hash dithering |
-
-Shared v39 parity upgrades across existing plugins:
-- **Photochemical 35mm CMY Grain (`Shared/Metal/BendrGrain.h`)** in `BENDR CRT` and `BENDR Optics` (`grainModel`, `grainSize`, `grainChroma`)
-- **Frame Guard** (`frameGuard`) in `BENDR CRT`
-- **Alpha Law** (`mixAlphaLaw`) in `BENDR Transition`
-- **Edge Mode** (`edgeMode`: Black, Tile Wrap, Mirror Fill) in `BENDR Spatial`
+Stateful/temporal BENDR stages (Feedback, Flow, Melt, Scan, multi-channel Mixer, Codec Mosh, live modulation routes) stay in headless [bendr](https://github.com/mrjoshida/bendr) (`--float16 --out-prores`, `--fcpxml-cuts`) where true GPU frame memory and multi-channel routing run at 100% fidelity.
 
 ## Requirements
 
-- **macOS 13.0+** (Ventura or later)
-- **Xcode 16+** with Metal support
-- **Final Cut Pro** (provides the FxPlug 4 framework)
-- **Apple Motion** (for creating Motion Templates — required for FCP integration)
+- **macOS 13.0+** (Apple Silicon or Intel)
+- **Xcode 16+** with Metal Toolchain (`xcodebuild -downloadComponent MetalToolchain`)
+- **Final Cut Pro** (provides `FxPlug.framework` and `PluginManager.framework`, embedded into `BENDRService.pluginkit`)
 - **XcodeGen** (`brew install xcodegen`)
 
-## Building
+## Building, Packaging & Registration
+
+Build the unified `BENDR.app` + `BENDRService.pluginkit`, install it to `~/Applications/BENDR/BENDR.app`, register with macOS PlugInKit, and install all Motion Templates in one command:
 
 ```bash
-# 1. Install XcodeGen if you haven't
-brew install xcodegen
-
-# 2. Generate the Xcode project
 cd bendr-fcp
-xcodegen generate
+bash Scripts/package.sh
+```
 
-# 3. Build all plugins
-xcodebuild -project BENDREffects.xcodeproj \
-           -scheme AllPlugins \
-           -configuration Release \
-           build
+Verify PlugInKit registration, ObjC FxPlug 4 protocol ABI, embedded frameworks, and GPU pipeline loading from the shipped `default.metallib`:
 
-# 4. Run each wrapper app once to register with PlugInKit
-open build/Release/BENDRVHSApp.app
-open build/Release/BENDRCRTApp.app
-open build/Release/BENDRFeedbackApp.app
-open build/Release/BENDRColourApp.app
-open build/Release/BENDRScanApp.app
-open build/Release/BENDRCorruptApp.app
-open build/Release/BENDRMeltApp.app
-open build/Release/BENDRDirtyApp.app
-open build/Release/BENDRFlowApp.app
-open build/Release/BENDRSignalLabApp.app
-open build/Release/BENDRSynthApp.app
-open build/Release/BENDRTransitionApp.app
-open build/Release/BENDRSpatialApp.app
-open build/Release/BENDROpticsApp.app
-open build/Release/BENDRGradeApp.app
+```bash
+pluginkit -m -v -i com.bendr.fxplug.service
+swift Scripts/test_fxplug_host.swift
 ```
 
 ## Automated Testing & Verification
 
-An automated test suite is provided in `Scripts/` to validate the entire codebase without needing FCP open:
-
 ```bash
 cd bendr-fcp
-
-# Run the complete test suite (Metal compile, Struct alignment, Headless GPU render, Template gen)
 bash Scripts/run_suite.sh
+# Or stage templates to a temp directory:
+bash Scripts/run_suite.sh --out-dir /tmp/bendr-templates
 ```
 
-Or run individual verification steps:
-```bash
-# 1. Verify and link all 15 Metal compute shaders
-bash Scripts/verify_metal.sh
-
-# 2. Validate real Swift parameter struct memory layouts 1:1 against Metal shaders
-swift Scripts/test_struct_alignments.swift
-
-# 3. Dispatch headless GPU compute passes on all 15 kernels + v39 functional tests
-swift Scripts/headless_render_test.swift
-```
-
-## Motion Templates & Presets Installation
-
-You can automatically generate and install Final Cut Pro Motion Templates (`.moef` and `.motr`) for all 15 base plugins plus the **90 curated circuit-bent preset looks** with one command:
-
-```bash
-python3 Scripts/make_templates.py
-# Or test into a staging directory first:
-python3 Scripts/make_templates.py --out-dir /tmp/bendr-templates
-```
-This generates and installs templates directly into:
-- `~/Movies/Motion Templates.localized/Effects.localized/BENDR/` (15 Core baseline plugins)
-- `~/Movies/Motion Templates.localized/Effects.localized/BENDR - <Category>/` (90 Pre-configured drag-and-drop looks)
-- `~/Movies/Motion Templates.localized/Transitions.localized/BENDR/` (Core transition)
-- `~/Movies/Motion Templates.localized/Transitions.localized/BENDR - Transitions/` (Curated transition looks)
-
-The plugins and presets will appear immediately in Final Cut Pro under the **BENDR** and **BENDR - <Category>** categories. All preset parameters are fully exposed and keyframeable in the FCP inspector.
-
-For the full catalog of preset recipes, see the [Presets Reference Guide](docs/PRESETS_REFERENCE.md).
-
-
-## Project Structure
-
-```
-bendr-fcp/
-├── project.yml              # XcodeGen project specification
-├── Shared/                  # Code shared across all plugins
-│   ├── Metal/
-│   │   ├── BendrCommon.h    # MSL utilities: hash, YIQ, HSV, keyer
-│   │   └── BendrBlends.metal # 24 blend modes
-│   ├── BendrMetalContext.swift   # Per-GPU device/pipeline cache
-│   ├── BendrTexturePool.swift    # Intermediate texture recycling
-│   ├── BendrPluginState.swift    # Parameter snapshot serialization
-│   └── BendrRenderHelpers.swift  # Compute dispatch utilities
-│
-├── BENDRVHSApp/             # VHS wrapper application
-├── BENDRVHSService/         # VHS XPC service (Metal shaders + Swift)
-├── BENDRCRTApp/             # CRT wrapper application
-├── BENDRCRTService/         # CRT XPC service
-├── BENDRFeedbackApp/        # Feedback wrapper application
-└── BENDRFeedbackService/    # Feedback XPC service
-```
+The suite validates:
+1. Real Apple `xcrun metal` + `metallib` compilation and linking (`Scripts/verify_metal.sh`)
+2. Byte-for-byte Swift-to-Metal parameter struct ABI layout across all 7 plugins (`Scripts/test_struct_alignments.swift`)
+3. Live GPU compute execution and v39 functional checks (`Scripts/headless_render_test.swift`)
+4. 1080p visual snapshot verification (`Scripts/render_snapshots.swift`)
+5. Motion Template `.moef` generation (`Scripts/make_templates.py`)
 
 ## Architecture
 
-Each plugin is an **FxPlug 4 out-of-process XPC service** wrapped in a macOS application:
-
-- The wrapper app registers the plugin with macOS PlugInKit
-- The XPC service contains the FxTileableEffect implementation and Metal shaders
-- Frame data transfers via IOSurface (zero-copy between FCP and plugin)
-- All rendering is done via Metal compute shaders
-- Rendering is **stateless** — no persistent GPU state between frames
-
-## Porting from BENDR
-
-The BENDR source GLSL shaders are ported to Metal Shading Language (MSL). Key differences:
-
-- WebGL2 GLSL → MSL compute kernels (no vertex/fragment, just compute dispatch)
-- Browser's `requestAnimationFrame` render loop → FxPlug's on-demand `renderDestinationImage`
-- Persistent feedback textures → Temporal multi-sampling via `scheduleInputs`
-- HTML/CSS parameter UI → FxPlug parameter inspector (keyframeable)
+- **Single unified wrapper + XPC:** `BENDR.app` embeds one `BENDRService.pluginkit` bundle (`WRAPPER_EXTENSION = pluginkit`) declaring all 7 plugins in `ProPlugPlugInList`, sharing one cached precompiled `default.metallib` and one `BendrMetalContext` per GPU.
+- **Self-contained frameworks:** `FxPlug.framework` and `PluginManager.framework` are embedded inside `BENDRService.pluginkit/Contents/Frameworks/` (`@executable_path/../Frameworks`).
+- **Zero-copy IOSurface Metal compute:** All 7 plugins process `FxImageTile` IOSurface textures directly via Metal compute kernels.
 
 ## License
 

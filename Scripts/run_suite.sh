@@ -1,43 +1,48 @@
 #!/bin/bash
 set -e
 
-# run_suite.sh — Master automated test runner for BENDR Final Cut Pro suite
+# run_suite.sh - Master automated test runner for BENDR Final Cut Pro 7-plugin suite
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 echo "=================================================="
-echo "🧪 BENDR Final Cut Pro Automated Test Suite"
+echo "🧪 BENDR Final Cut Pro Automated Test Suite (7 Core)"
 echo "=================================================="
 echo "Target: $ROOT_DIR"
 echo ""
 
 cd "$ROOT_DIR"
 
-# Step 1: Validate Parameter Struct Alignment & Memory Layouts
-echo "--- 1. Parameter Struct Memory Alignment Test ---"
+# Step 1: Compile & Link All 7 Metal Shaders with Apple MetalToolchain
+echo "--- 1. Apple Metal Shader Compilation & Metallib Link ---"
+bash "$SCRIPT_DIR/verify_metal.sh"
+echo ""
+
+# Step 2: Validate Real Swift <-> Metal Parameter Struct ABI
+echo "--- 2. Parameter Struct Memory Alignment & ABI Test ---"
 swift "$SCRIPT_DIR/test_struct_alignments.swift"
 echo ""
 
-# Step 2: Run Headless GPU Compute Tests (All 15 Shaders on Metal)
-echo "--- 2. Live Metal GPU Compute & Pipeline Execution Test ---"
+# Step 3: Run Headless GPU Compute Tests (All 7 Core Shaders + v39 Functional Checks)
+echo "--- 3. Live Metal GPU Compute & Pipeline Execution Test ---"
 swiftc -O "$SCRIPT_DIR/headless_render_test.swift" -o /tmp/bendr_headless_test
 /tmp/bendr_headless_test
 rm -f /tmp/bendr_headless_test
 echo ""
 
-# Step 3: Run 1080p Visual Snapshot Verification & Output Generation
-echo "--- 3. 1080p Visual Snapshot & Functional Verification ---"
+# Step 4: Run 1080p Visual Snapshot Verification
+echo "--- 4. 1080p Visual Snapshot & Functional Verification ---"
 swiftc -O "$SCRIPT_DIR/render_snapshots.swift" -o /tmp/bendr_snapshots_test
 /tmp/bendr_snapshots_test
 rm -f /tmp/bendr_snapshots_test
 echo ""
 
-# Step 4: Generate Motion Templates
-echo "--- 4. Final Cut Pro Motion Template Generator ---"
+# Step 5: Generate Motion Templates
+echo "--- 5. Final Cut Pro Motion Template Generator ---"
 python3 "$SCRIPT_DIR/make_templates.py" "$@"
 echo ""
 
 echo "=================================================="
-echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (15/15 PLUGINS OK)!"
+echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (7/7 CORE PLUGINS OK)!"
 echo "=================================================="

@@ -1,4 +1,4 @@
-// BendrMetalContext.swift — Per-GPU Metal device, command queue, and pipeline state cache
+// BendrMetalContext.swift - Per-GPU Metal device, command queue, and pipeline state cache
 // Shared across all BENDR FxPlug plugins
 
 import Metal
@@ -11,6 +11,7 @@ final class BendrMetalContext {
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
 
+    private var cachedLibrary: MTLLibrary?
     private var computePipelines: [String: MTLComputePipelineState] = [:]
     private var renderPipelines: [String: MTLRenderPipelineState] = [:]
     private let lock = NSLock()
@@ -48,7 +49,7 @@ final class BendrMetalContext {
 
     // --- Compute pipeline cache ---
 
-    /// Returns a cached compute pipeline for the named kernel function.
+    /// Returns a cached compute pipeline for the named kernel function from the bundled precompiled metallib.
     func computePipeline(named name: String) throws -> MTLComputePipelineState {
         lock.lock()
         defer { lock.unlock() }
@@ -57,18 +58,21 @@ final class BendrMetalContext {
             return cached
         }
 
-        guard let library = try? device.makeDefaultLibrary(bundle: Bundle(for: type(of: self))),
-              let function = library.makeFunction(name: name)
-        else {
-            // Fallback: try the main bundle
-            guard let library = device.makeDefaultLibrary(),
-                  let function = library.makeFunction(name: name)
-            else {
-                throw BendrError.shaderNotFound(name)
-            }
-            let pipeline = try device.makeComputePipelineState(function: function)
-            computePipelines[name] = pipeline
-            return pipeline
+        let library: MTLLibrary
+        if let lib = cachedLibrary {
+            library = lib
+        } else if let lib = try? device.makeDefaultLibrary(bundle: Bundle(for: type(of: self))) {
+            cachedLibrary = lib
+            library = lib
+        } else if let lib = device.makeDefaultLibrary() {
+            cachedLibrary = lib
+            library = lib
+        } else {
+            throw BendrError.shaderNotFound(name)
+        }
+
+        guard let function = library.makeFunction(name: name) else {
+            throw BendrError.shaderNotFound(name)
         }
 
         let pipeline = try device.makeComputePipelineState(function: function)
@@ -135,7 +139,7 @@ enum BendrError: Error, LocalizedError {
         case .commandBufferFailed:
             return "BENDR: Failed to create command buffer"
         case .renderFailed(let reason):
-            return "BENDR: Render failed — \(reason)"
+            return "BENDR: Render failed: \(reason)"
         }
     }
 }

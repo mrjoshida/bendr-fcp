@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """
-make_templates.py - Generates Final Cut Pro Motion Templates for all 15 BENDR plugins
+make_templates.py - Generates Final Cut Pro Motion Templates for all 7 core stateless BENDR plugins
 and their curated preset looks.
 
 Installs templates to:
 - ~/Movies/Motion Templates.localized/Effects.localized/BENDR/
 - ~/Movies/Motion Templates.localized/Effects.localized/BENDR - <Category>/
-- ~/Movies/Motion Templates.localized/Transitions.localized/BENDR/
-- ~/Movies/Motion Templates.localized/Transitions.localized/BENDR - Transitions/
 """
 
 import argparse
 import os
+import shutil
 import sys
 import xml.sax.saxutils
 from pathlib import Path
@@ -23,28 +22,24 @@ try:
 except ImportError:
     PRESETS = []
 
-# Base plugin metadata
+# Core 7 stateless single-frame plugins hosted in unified BENDR.app / BENDRService.pluginkit
 PLUGINS = [
-    # Phase 1
-    {"name": "BENDR VHS", "uuid": "B4C2D1E0-4567-4890-ABCD-EF0123456780", "type": "effect", "desc": "VHS tape degradation & NTSC artifacts"},
-    {"name": "BENDR CRT", "uuid": "B4C2D1E0-4567-4890-ABCD-EF0123456781", "type": "effect", "desc": "CRT monitor scanlines, shadow mask & phosphor"},
-    {"name": "BENDR Feedback", "uuid": "B4C2D1E0-4567-4890-ABCD-EF0123456782", "type": "effect", "desc": "Recursive video feedback tunnels"},
-    # Phase 2
-    {"name": "BENDR Colour", "uuid": "C1A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78", "type": "effect", "desc": "Video-mixer color, enhancer & differentiators"},
-    {"name": "BENDR Scan", "uuid": "C2A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A79", "type": "effect", "desc": "Cathode-ray deflection & 3D raster geometry"},
-    {"name": "BENDR Corrupt", "uuid": "C3A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A7A", "type": "effect", "desc": "Pixel sorting, DCT blocks & halftone"},
-    # Phase 3
-    {"name": "BENDR Melt", "uuid": "F1A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A70", "type": "effect", "desc": "Organic feedback smear & edge melt"},
-    {"name": "BENDR Dirty", "uuid": "F2A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A71", "type": "effect", "desc": "Hardware desk failure, knock & dropouts"},
-    {"name": "BENDR Flow", "uuid": "F3A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A72", "type": "effect", "desc": "Optical flow advection & datamosh vector fields"},
-    {"name": "BENDR Signal Lab", "uuid": "F4A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A73", "type": "effect", "desc": "Circuit-bent glitch & signal synthesis lab"},
-    # Phase 4
-    {"name": "BENDR Synth", "uuid": "F5A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A74", "type": "effect", "desc": "Video synthesizer & pattern generator"},
-    {"name": "BENDR Transition", "uuid": "F6A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A75", "type": "transition", "desc": "Video-mixer wipes, slide & keyer transition"},
-    {"name": "BENDR Spatial", "uuid": "F7A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A76", "type": "effect", "desc": "Framing, multi-grid, kaleido & time displace"},
-    {"name": "BENDR Optics", "uuid": "F8A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A77", "type": "effect", "desc": "Lens aberration, halation, bloom, 35mm grain & camcorder HUD"},
-    # Phase 5
     {"name": "BENDR Grade", "uuid": "F9A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78", "type": "effect", "desc": "Exposure/levels/contrast/YIQ grade, channel swap, false color, 9 palettes & Bayer dither"},
+    {"name": "BENDR Optics", "uuid": "F8A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A77", "type": "effect", "desc": "Lens aberration, halation, bloom, 35mm grain & camcorder HUD"},
+    {"name": "BENDR CRT", "uuid": "B4C2D1E0-4567-4890-ABCD-EF0123456781", "type": "effect", "desc": "CRT monitor scanlines, shadow mask, 35mm grain & frame guard"},
+    {"name": "BENDR VHS", "uuid": "B4C2D1E0-4567-4890-ABCD-EF0123456780", "type": "effect", "desc": "VHS tape degradation & NTSC artifacts"},
+    {"name": "BENDR Colour", "uuid": "C1A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78", "type": "effect", "desc": "Video-mixer color, enhancer & differentiators"},
+    {"name": "BENDR Corrupt", "uuid": "C3A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A7A", "type": "effect", "desc": "Pixel sorting, DCT blocks & halftone"},
+    {"name": "BENDR Signal Lab", "uuid": "F4A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A73", "type": "effect", "desc": "Circuit-bent glitch & signal synthesis lab"},
+]
+
+LEGACY_DROPPED_PLUGINS = [
+    "BENDR Feedback", "BENDR Flow", "BENDR Melt", "BENDR Scan",
+    "BENDR Dirty", "BENDR Synth", "BENDR Spatial", "BENDR Transition",
+]
+LEGACY_DROPPED_CATEGORIES = [
+    "BENDR - Feedback", "BENDR - Flow", "BENDR - Melt", "BENDR - Scan",
+    "BENDR - Dirty", "BENDR - Synth", "BENDR - Spatial", "BENDR - Transitions",
 ]
 
 UUID_MAP = {p["name"]: p["uuid"] for p in PLUGINS}
@@ -433,7 +428,18 @@ def install_templates(out_dir=None):
     transitions_base = templates_base / "Transitions.localized"
 
     effects_base.mkdir(parents=True, exist_ok=True)
-    transitions_base.mkdir(parents=True, exist_ok=True)
+
+    # Remove stale templates for dropped stateful/transition plugins
+    for old_name in LEGACY_DROPPED_PLUGINS:
+        for old_path in [effects_base / "BENDR" / old_name, transitions_base / "BENDR" / old_name]:
+            if old_path.exists():
+                shutil.rmtree(old_path)
+    for old_cat in LEGACY_DROPPED_CATEGORIES:
+        for old_path in [effects_base / old_cat, transitions_base / old_cat]:
+            if old_path.exists():
+                shutil.rmtree(old_path)
+    if (transitions_base / "BENDR").exists() and not any((transitions_base / "BENDR").iterdir()):
+        (transitions_base / "BENDR").rmdir()
 
     print("==================================================")
     print("🎬 Generating Final Cut Pro Motion Templates (BENDR)")

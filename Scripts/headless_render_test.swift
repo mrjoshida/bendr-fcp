@@ -31,17 +31,9 @@ let metalSources = [
     "Shared/Metal/BendrBlends.metal",
     "BENDRVHSService/Metal/BENDRVHS.metal",
     "BENDRCRTService/Metal/BENDRCRT.metal",
-    "BENDRFeedbackService/Metal/BENDRFeedback.metal",
     "BENDRColourService/Metal/BENDRColour.metal",
-    "BENDRScanService/Metal/BENDRScan.metal",
     "BENDRCorruptService/Metal/BENDRCorrupt.metal",
-    "BENDRMeltService/Metal/BENDRMelt.metal",
-    "BENDRDirtyService/Metal/BENDRDirty.metal",
-    "BENDRFlowService/Metal/BENDRFlow.metal",
     "BENDRSignalLabService/Metal/BENDRSignalLab.metal",
-    "BENDRSynthService/Metal/BENDRSynth.metal",
-    "BENDRTransitionService/Metal/BENDRTransition.metal",
-    "BENDRSpatialService/Metal/BENDRSpatial.metal",
     "BENDROpticsService/Metal/BENDROptics.metal",
     "BENDRGradeService/Metal/BENDRGrade.metal"
 ]
@@ -111,17 +103,9 @@ prevTex.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel:
 let kernelNames = [
     ("bendrVHS", "vhs"),
     ("bendrCRT", "crt"),
-    ("bendrFeedback", "feedback"),
     ("bendrColour", "colour"),
-    ("bendrScan", "scan"),
     ("bendrCorrupt", "corrupt"),
-    ("bendrMelt", "melt"),
-    ("bendrDirty", "dirty"),
-    ("bendrFlow", "flow"),
     ("bendrSignalLab", "signallab"),
-    ("bendrSynth", "synth"),
-    ("bendrTransition", "transition"),
-    ("bendrSpatial", "spatial"),
     ("bendrOptics", "optics"),
     ("bendrGrade", "grade")
 ]
@@ -324,67 +308,42 @@ if let outGraded = runKernel(name: "bendrGrade", category: "grade", paramsData: 
     failCount += 1
 }
 
-// 2. BENDR Transition mixAlphaLaw (Classic Peak vs Linear Alpha)
-struct TestTransParams {
-    var abMix: Float = 0.5; var mixMode: Float = 0; var mixBlend: Float = 0; var mixAlphaLaw: Float = 0
-    var wipeSoft: Float = 0.03; var wipeDetail: Float = 0.3; var wipeX: Float = 0; var wipeY: Float = 0
-    var wipeInv: Float = 0; var wipeBord: Float = 0; var wipeBordCol: Float = 0; var wipeRep: Float = 1
-    var mixKey: Float = 0; var mixKeyThresh: Float = 0.5; var mixKeySoft: Float = 0.2; var mixKeyHue: Float = 0.33
-    var mixKeyInv: Float = 0; var mixKeyGain: Float = 0.5; var mixKeyDens: Float = 1; var mixKeyEdge: Float = 0
-    var mixKeyEdgeCol: Float = 0; var mixKeyShadow: Float = 0
-    var time: Float = 1.0; var res: SIMD2<Float> = SIMD2<Float>(256, 256)
+// 2. BENDR CRT Frame Guard Strict (holds curvature, bezel, vignette, safeArea)
+struct TestCRTParams {
+    var procRes: SIMD2<Float> = SIMD2<Float>(256, 256)
+    var scanlines: Float = 0; var beamWidth: Float = 1; var beamShape: Float = 0.5
+    var aperture: Float = 0; var maskDark: Float = 0; var curvature: Float = 0.8; var cornerRound: Float = 0.5
+    var vignette: Float = 0.9; var time: Float = 1.0; var outModel: Float = 0; var hasPersist: Float = 0
+    var bloom: Float = 0; var bloomRad: Float = 0.4; var halation: Float = 0; var defocus: Float = 0; var grain: Float = 0
+    var outGamma: Float = 1; var outBright: Float = 0; var outContrast: Float = 1; var outSat: Float = 1
+    var outWarmth: Float = 0; var blackLevel: Float = 0; var whiteClip: Float = 1
+    var phosphor: Float = 0; var hvSag: Float = 0
+    var letterbox: Float = 0; var pillarbox: Float = 0; var bezel: Float = 0.5; var glassRefl: Float = 0
+    var dust: Float = 0; var scratches: Float = 0; var ovMoire: Float = 0; var rollShutter: Float = 0; var safeArea: Float = 1.0
+    var lensDist: Float = 0; var lensCA: Float = 0; var lensStreak: Float = 0; var streakHue: Float = 0; var lensSmudge: Float = 0
+    var lightLeak: Float = 0; var leakHue: Float = 0; var gateWeave: Float = 0; var gateHair: Float = 0; var stuckPix: Float = 0; var lcdGrid: Float = 0
+    var osdShow: Float = 0; var osdGlow: Float = 0; var probe: Float = 0; var rows: Float = 240
+    var grainModel: Float = 0; var grainSize: Float = 1; var grainChroma: Float = 0.26; var frameGuard: Float = 0
 }
-
-var tpClassic = TestTransParams(); tpClassic.mixAlphaLaw = 0.0
-var tpLinear  = TestTransParams(); tpLinear.mixAlphaLaw = 1.0
-if let outC = runKernel(name: "bendrTransition", category: "transition", paramsData: &tpClassic, paramsLen: MemoryLayout<TestTransParams>.stride),
-   let outL = runKernel(name: "bendrTransition", category: "transition", paramsData: &tpLinear, paramsLen: MemoryLayout<TestTransParams>.stride) {
-    let alphaC = outC[3]
-    let alphaL = outL[3]
-    let premulOk = outC[0] <= alphaC && outC[1] <= alphaC && outC[2] <= alphaC
-    if alphaC <= 135 && alphaL >= 250 && premulOk {
-        print("  ✅ bendrTransition mixAlphaLaw verified (classic alpha=\(alphaC), premul OK, linear alpha=\(alphaL))")
+var crtFree = TestCRTParams(); crtFree.frameGuard = 0.0
+var crtStrict = TestCRTParams(); crtStrict.frameGuard = 2.0
+if let oFree = runKernel(name: "bendrCRT", category: "crt", paramsData: &crtFree, paramsLen: MemoryLayout<TestCRTParams>.stride),
+   let oStrict = runKernel(name: "bendrCRT", category: "crt", paramsData: &crtStrict, paramsLen: MemoryLayout<TestCRTParams>.stride) {
+    let cornerFree = Int(oFree[0]) + Int(oFree[1]) + Int(oFree[2])
+    let cornerStrict = Int(oStrict[0]) + Int(oStrict[1]) + Int(oStrict[2])
+    if cornerFree == 0 && cornerStrict > 100 {
+        print("  ✅ bendrCRT frameGuard Strict verified (corner RGB sum: free=\(cornerFree), strict=\(cornerStrict))")
         passCount += 1
     } else {
-        print("  ❌ bendrTransition mixAlphaLaw unexpected (classic rgb=(\(outC[0]),\(outC[1]),\(outC[2])) alpha=\(alphaC), linear alpha=\(alphaL))")
+        print("  ❌ bendrCRT frameGuard Strict failed (corner RGB sum: free=\(cornerFree), strict=\(cornerStrict))")
         failCount += 1
     }
 } else {
-    print("  ❌ bendrTransition mixAlphaLaw execution failed")
+    print("  ❌ bendrCRT frameGuard execution failed")
     failCount += 1
 }
 
-// 3. BENDR Spatial edgeMode (Black vs Tile Wrap vs Mirror Fill)
-struct TestSpatialParams {
-    var srcZoom: Float = -0.5; var srcX: Float = 0; var srcY: Float = 0; var srcRot: Float = 0
-    var flipMode: Float = 0; var mirrorMode: Float = 0; var multiN: Float = 1; var edgeMode: Float = 0
-    var kaleido: Float = 0; var kaleidoN: Float = 3; var kaleidoRot: Float = 0; var kaleidoX: Float = 0; var kaleidoY: Float = 0
-    var shake: Float = 0; var shakeRate: Float = 0.5
-    var tdAmt: Float = 0; var tdMap: Float = 0; var tdSpread: Float = 0.5; var tdSoft: Float = 0.5; var tdWarp: Float = 0
-    var time: Float = 1.0; var res: SIMD2<Float> = SIMD2<Float>(256, 256)
-}
-var spBlack = TestSpatialParams(); spBlack.edgeMode = 0.0
-var spTile  = TestSpatialParams(); spTile.edgeMode = 1.0
-var spMirr  = TestSpatialParams(); spMirr.edgeMode = 2.0
-if let oBlk = runKernel(name: "bendrSpatial", category: "spatial", paramsData: &spBlack, paramsLen: MemoryLayout<TestSpatialParams>.stride),
-   let oTil = runKernel(name: "bendrSpatial", category: "spatial", paramsData: &spTile, paramsLen: MemoryLayout<TestSpatialParams>.stride),
-   let oMir = runKernel(name: "bendrSpatial", category: "spatial", paramsData: &spMirr, paramsLen: MemoryLayout<TestSpatialParams>.stride) {
-    let cornerBlk = Int(oBlk[0]) + Int(oBlk[1]) + Int(oBlk[2])
-    let cornerTil = Int(oTil[0]) + Int(oTil[1]) + Int(oTil[2])
-    let cornerMir = Int(oMir[0]) + Int(oMir[1]) + Int(oMir[2])
-    if cornerBlk == 0 && cornerTil > 50 && cornerMir > 50 {
-        print("  ✅ bendrSpatial edgeMode verified (corner RGB sums: black=\(cornerBlk), tile=\(cornerTil), mirror=\(cornerMir))")
-        passCount += 1
-    } else {
-        print("  ❌ bendrSpatial edgeMode failed (corner RGB sums: black=\(cornerBlk), tile=\(cornerTil), mirror=\(cornerMir))")
-        failCount += 1
-    }
-} else {
-    print("  ❌ bendrSpatial edgeMode execution failed")
-    failCount += 1
-}
-
-// 4. BENDR Optics photochemical 35mm grain (grainModel=1)
+// 3. BENDR Optics photochemical 35mm grain (grainModel=1)
 struct TestOpticsParams {
     var lensCA: Float = 0; var lensStreak: Float = 0; var streakHue: Float = 0
     var bloom: Float = 0; var bloomRad: Float = 0.5; var halation: Float = 0

@@ -18,17 +18,9 @@ struct PluginSpec {
 let specs: [PluginSpec] = [
     PluginSpec(name: "BENDR VHS",        swiftPath: "BENDRVHSService/BENDRVHSParams.swift",             swiftStruct: "VHSParams",        metalPath: "BENDRVHSService/Metal/BENDRVHS.metal",             metalStruct: "VHSParams"),
     PluginSpec(name: "BENDR CRT",        swiftPath: "BENDRCRTService/BENDRCRTParams.swift",             swiftStruct: "CRTParams",        metalPath: "BENDRCRTService/Metal/BENDRCRT.metal",             metalStruct: "Constants"),
-    PluginSpec(name: "BENDR Feedback",   swiftPath: "BENDRFeedbackService/BENDRFeedbackParams.swift",   swiftStruct: "FeedbackParams",   metalPath: "BENDRFeedbackService/Metal/BENDRFeedback.metal",   metalStruct: "FeedbackParams"),
     PluginSpec(name: "BENDR Colour",     swiftPath: "BENDRColourService/BENDRColourParams.swift",       swiftStruct: "ColourParams",     metalPath: "BENDRColourService/Metal/BENDRColour.metal",       metalStruct: "ColourParams"),
-    PluginSpec(name: "BENDR Scan",       swiftPath: "BENDRScanService/BENDRScanParams.swift",           swiftStruct: "ScanParams",       metalPath: "BENDRScanService/Metal/BENDRScan.metal",           metalStruct: "ScanParams"),
     PluginSpec(name: "BENDR Corrupt",    swiftPath: "BENDRCorruptService/BENDRCorruptParams.swift",     swiftStruct: "CorruptParams",    metalPath: "BENDRCorruptService/Metal/BENDRCorrupt.metal",     metalStruct: "CorruptParams"),
-    PluginSpec(name: "BENDR Melt",       swiftPath: "BENDRMeltService/BENDRMeltParams.swift",           swiftStruct: "MeltParams",       metalPath: "BENDRMeltService/Metal/BENDRMelt.metal",           metalStruct: "MeltParams"),
-    PluginSpec(name: "BENDR Dirty",      swiftPath: "BENDRDirtyService/BENDRDirtyParams.swift",         swiftStruct: "DirtyParams",      metalPath: "BENDRDirtyService/Metal/BENDRDirty.metal",         metalStruct: "DirtyParams"),
-    PluginSpec(name: "BENDR Flow",       swiftPath: "BENDRFlowService/BENDRFlowParams.swift",           swiftStruct: "FlowParams",       metalPath: "BENDRFlowService/Metal/BENDRFlow.metal",           metalStruct: "FlowParams"),
     PluginSpec(name: "BENDR Signal Lab", swiftPath: "BENDRSignalLabService/BENDRSignalLabParams.swift", swiftStruct: "SignalLabParams",  metalPath: "BENDRSignalLabService/Metal/BENDRSignalLab.metal", metalStruct: "SignalLabParams"),
-    PluginSpec(name: "BENDR Synth",      swiftPath: "BENDRSynthService/BENDRSynthParams.swift",         swiftStruct: "SynthParams",      metalPath: "BENDRSynthService/Metal/BENDRSynth.metal",         metalStruct: "SynthParams"),
-    PluginSpec(name: "BENDR Transition", swiftPath: "BENDRTransitionService/BENDRTransitionParams.swift", swiftStruct: "TransitionParams", metalPath: "BENDRTransitionService/Metal/BENDRTransition.metal", metalStruct: "TransitionParams"),
-    PluginSpec(name: "BENDR Spatial",    swiftPath: "BENDRSpatialService/BENDRSpatialParams.swift",     swiftStruct: "SpatialParams",    metalPath: "BENDRSpatialService/Metal/BENDRSpatial.metal",     metalStruct: "SpatialParams"),
     PluginSpec(name: "BENDR Optics",     swiftPath: "BENDROpticsService/BENDROpticsParams.swift",       swiftStruct: "OpticsParams",     metalPath: "BENDROpticsService/Metal/BENDROptics.metal",       metalStruct: "OpticsParams"),
     PluginSpec(name: "BENDR Grade",      swiftPath: "BENDRGradeService/BENDRGradeParams.swift",         swiftStruct: "GradeParams",      metalPath: "BENDRGradeService/Metal/BENDRGrade.metal",         metalStruct: "GradeParams"),
 ]

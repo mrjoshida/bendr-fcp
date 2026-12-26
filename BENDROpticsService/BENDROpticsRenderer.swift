@@ -16,11 +16,7 @@ enum BENDROpticsRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDROpticsFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDROptics")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrOptics", from: library)
+        let pipeline = try context.computePipeline(named: "bendrOptics")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {

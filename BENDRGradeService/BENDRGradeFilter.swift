@@ -17,8 +17,8 @@ public class BENDRGradeFilter: NSObject, FxTileableEffect {
 
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
-            kFxPropertyKey_MayRemapTime: true,
-            kFxPropertyKey_PixelTransformSupport: kFxPixelTransform_Supported,
+            kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }
@@ -82,10 +82,6 @@ public class BENDRGradeFilter: NSObject, FxTileableEffect {
         parmsApi.addPopupMenu(withName: "Dither Pattern", parameterID: GradeParamID.gradeDitherKind.rawValue, defaultValue: 1, menuEntries: [
             "Bayer 2x2", "Bayer 4x4", "Bayer 8x8", "Noise"
         ], parameterFlags: 0)
-    }
-
-    public func scheduleInputs(_ scheduleInputsRequest: UnsafeMutablePointer<FxScheduleInputsRequest>, withPluginState pluginState: Data?, at requestTime: CMTime) throws {
-        scheduleInputsRequest.addInput(0, with: requestTime)
     }
 
     public func pluginState(_ pluginState: AutoreleasingUnsafeMutablePointer<NSData?>, at renderTime: CMTime, quality qualityLevel: UInt) throws {

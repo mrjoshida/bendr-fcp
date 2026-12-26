@@ -16,11 +16,7 @@ enum BENDRSignalLabRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDRSignalLabFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDRSignalLab")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrSignalLab", from: library)
+        let pipeline = try context.computePipeline(named: "bendrSignalLab")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {

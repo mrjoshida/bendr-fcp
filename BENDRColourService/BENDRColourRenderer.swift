@@ -16,11 +16,7 @@ enum BENDRColourRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDRColourFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDRColour")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrColour", from: library)
+        let pipeline = try context.computePipeline(named: "bendrColour")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {

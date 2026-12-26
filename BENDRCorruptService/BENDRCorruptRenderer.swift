@@ -16,11 +16,7 @@ enum BENDRCorruptRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        guard let library = try? context.device.makeDefaultLibrary(bundle: Bundle(for: BENDRCorruptFilter.self)) ?? context.device.makeDefaultLibrary() else {
-            throw BendrError.shaderNotFound("Default library for BENDRCorrupt")
-        }
-
-        let pipeline = try context.computePipeline(named: "bendrCorrupt", from: library)
+        let pipeline = try context.computePipeline(named: "bendrCorrupt")
 
         guard let commandBuffer = context.makeCommandBuffer(),
               let encoder = commandBuffer.makeComputeCommandEncoder() else {
