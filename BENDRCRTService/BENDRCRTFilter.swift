@@ -41,6 +41,11 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
         parmsApi.addFloatSlider(withName: "Screen Curvature", parameterID: CRTParamID.curvature.rawValue, defaultValue: 0.15, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Corner Rounding", parameterID: CRTParamID.cornerRound.rawValue, defaultValue: 0.1, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Vignette", parameterID: CRTParamID.vignette.rawValue, defaultValue: 0.3, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
+        parmsApi.addPopupMenu(withName: "Frame Guard", parameterID: CRTParamID.frameGuard.rawValue, defaultValue: 0, menuEntries: [
+            "Free",
+            "Protected (Keep Rectangle)",
+            "Strict (No Bezel / Vignette)"
+        ], parameterFlags: 0)
 
         // Group 2: Phosphor & Optics
         parmsApi.addFloatSlider(withName: "Phosphor Trail", parameterID: CRTParamID.phosphor.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
@@ -62,6 +67,12 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
         parmsApi.addFloatSlider(withName: "Dust Particles", parameterID: CRTParamID.dust.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Surface Scratches", parameterID: CRTParamID.scratches.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Phosphor Grain", parameterID: CRTParamID.grain.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
+        parmsApi.addPopupMenu(withName: "Grain Model", parameterID: CRTParamID.grainModel.rawValue, defaultValue: 0, menuEntries: [
+            "Digital Hash",
+            "Photochemical 35mm"
+        ], parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Grain Size", parameterID: CRTParamID.grainSize.rawValue, defaultValue: 1.0, parameterMin: 0.25, parameterMax: 4.0, sliderMin: 0.25, sliderMax: 4.0, delta: 0.05, parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Grain Chroma", parameterID: CRTParamID.grainChroma.rawValue, defaultValue: 0.26, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "OSD Channel", parameterID: CRTParamID.osdShow.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
     }
 
@@ -89,6 +100,7 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.curvature.rawValue, at: renderTime) { p.curvature = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.cornerRound.rawValue, at: renderTime) { p.cornerRound = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.vignette.rawValue, at: renderTime) { p.vignette = Float(fVal) }
+        if parmsApi.getIntValue(&iVal, fromParameter: CRTParamID.frameGuard.rawValue, at: renderTime) { p.frameGuard = Float(iVal) }
 
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.phosphor.rawValue, at: renderTime) { p.phosphor = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.bloom.rawValue, at: renderTime) { p.bloom = Float(fVal) }
@@ -107,6 +119,9 @@ public class BENDRCRTFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.dust.rawValue, at: renderTime) { p.dust = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.scratches.rawValue, at: renderTime) { p.scratches = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.grain.rawValue, at: renderTime) { p.grain = Float(fVal) }
+        if parmsApi.getIntValue(&iVal, fromParameter: CRTParamID.grainModel.rawValue, at: renderTime) { p.grainModel = Float(iVal) }
+        if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.grainSize.rawValue, at: renderTime) { p.grainSize = Float(fVal) }
+        if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.grainChroma.rawValue, at: renderTime) { p.grainChroma = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: CRTParamID.osdShow.rawValue, at: renderTime) { p.osdShow = Float(fVal) }
 
         p.time = Float(CMTimeGetSeconds(renderTime))

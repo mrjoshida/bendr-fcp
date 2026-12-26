@@ -19,7 +19,7 @@ echo "--- 1. Parameter Struct Memory Alignment Test ---"
 swift "$SCRIPT_DIR/test_struct_alignments.swift"
 echo ""
 
-# Step 2: Run Headless GPU Compute Tests (All 14 Shaders on Metal)
+# Step 2: Run Headless GPU Compute Tests (All 15 Shaders on Metal)
 echo "--- 2. Live Metal GPU Compute & Pipeline Execution Test ---"
 swiftc -O "$SCRIPT_DIR/headless_render_test.swift" -o /tmp/bendr_headless_test
 /tmp/bendr_headless_test
@@ -35,9 +35,9 @@ echo ""
 
 # Step 4: Generate Motion Templates
 echo "--- 4. Final Cut Pro Motion Template Generator ---"
-python3 "$SCRIPT_DIR/make_templates.py"
+python3 "$SCRIPT_DIR/make_templates.py" "$@"
 echo ""
 
 echo "=================================================="
-echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (14/14 PLUGINS OK)!"
+echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (15/15 PLUGINS OK)!"
 echo "=================================================="

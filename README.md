@@ -32,7 +32,18 @@ FxPlug 4 plugin suite porting [BENDR](https://bendr.allmyfriendsaresynths.com)'s
 | **BENDR Synth** | Generator / Filter | Video synthesizer: quadrature oscillators, wavefolder, cross-FM, comparators, and domain warping |
 | **BENDR Transition** | Transition / Filter | Circuit-bent mixer transitions: wipes, slide, stretch, keyer dissolve, and 24 blend modes |
 | **BENDR Spatial** | Filter | Multi-grid arrays, kaleidoscopic N-fold symmetries, camera shake, and time displacement mapping |
-| **BENDR Optics** | Filter | Lens chromatic aberration, film halation, optical bloom, light leaks, dirty glass, and retro camcorder HUD |
+| **BENDR Optics** | Filter | Lens chromatic aberration, film halation, optical bloom, 35mm photochemical grain, light leaks, dirty glass, and retro camcorder HUD |
+
+### Phase 5: Color Grade & BENDR v39 Parity
+| Plugin | Type | Description |
+|--------|------|-------------|
+| **BENDR Grade** | Filter | Full v39 color grade: exposure, black/white levels, contrast, gamma, YIQ hue/vibrance/saturation, warmth/tint, channel swap/isolate, false color, Oklab spot threshold, 9 luma-sorted palettes, and Bayer/hash dithering |
+
+Shared v39 parity upgrades across existing plugins:
+- **Photochemical 35mm CMY Grain (`Shared/Metal/BendrGrain.h`)** in `BENDR CRT` and `BENDR Optics` (`grainModel`, `grainSize`, `grainChroma`)
+- **Frame Guard** (`frameGuard`) in `BENDR CRT`
+- **Alpha Law** (`mixAlphaLaw`) in `BENDR Transition`
+- **Edge Mode** (`edgeMode`: Black, Tile Wrap, Mirror Fill) in `BENDR Spatial`
 
 ## Requirements
 
@@ -73,6 +84,7 @@ open build/Release/BENDRSynthApp.app
 open build/Release/BENDRTransitionApp.app
 open build/Release/BENDRSpatialApp.app
 open build/Release/BENDROpticsApp.app
+open build/Release/BENDRGradeApp.app
 ```
 
 ## Automated Testing & Verification
@@ -88,26 +100,28 @@ bash Scripts/run_suite.sh
 
 Or run individual verification steps:
 ```bash
-# 1. Verify and link all 14 Metal compute shaders
+# 1. Verify and link all 15 Metal compute shaders
 bash Scripts/verify_metal.sh
 
-# 2. Validate Swift parameter struct memory layouts vs Metal alignments
+# 2. Validate real Swift parameter struct memory layouts 1:1 against Metal shaders
 swift Scripts/test_struct_alignments.swift
 
-# 3. Dispatch headless GPU compute passes on all 14 kernels
+# 3. Dispatch headless GPU compute passes on all 15 kernels + v39 functional tests
 swift Scripts/headless_render_test.swift
 ```
 
 ## Motion Templates & Presets Installation
 
-You can automatically generate and install Final Cut Pro Motion Templates (`.moef` and `.motr`) for all 14 base plugins plus the **84 curated circuit-bent preset looks** with one command:
+You can automatically generate and install Final Cut Pro Motion Templates (`.moef` and `.motr`) for all 15 base plugins plus the **90 curated circuit-bent preset looks** with one command:
 
 ```bash
 python3 Scripts/make_templates.py
+# Or test into a staging directory first:
+python3 Scripts/make_templates.py --out-dir /tmp/bendr-templates
 ```
 This generates and installs templates directly into:
-- `~/Movies/Motion Templates.localized/Effects.localized/BENDR/` (14 Core baseline plugins)
-- `~/Movies/Motion Templates.localized/Effects.localized/BENDR - <Category>/` (84 Pre-configured drag-and-drop looks)
+- `~/Movies/Motion Templates.localized/Effects.localized/BENDR/` (15 Core baseline plugins)
+- `~/Movies/Motion Templates.localized/Effects.localized/BENDR - <Category>/` (90 Pre-configured drag-and-drop looks)
 - `~/Movies/Motion Templates.localized/Transitions.localized/BENDR/` (Core transition)
 - `~/Movies/Motion Templates.localized/Transitions.localized/BENDR - Transitions/` (Curated transition looks)
 

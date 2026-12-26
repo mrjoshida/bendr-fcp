@@ -7,6 +7,7 @@ struct TransitionParams: BendrParams {
     var abMix: Float = 0.5         // Transition progress fader (0..1)
     var mixMode: Float = 0.0       // Wipe / transition type
     var mixBlend: Float = 0.0      // Hardware blend mode (0..23)
+    var mixAlphaLaw: Float = 1.0   // Alpha compositing law (0=Classic Peak, 1=Linear Alpha)
     var wipeSoft: Float = 0.03     // Wipe softness (0..1)
     var wipeDetail: Float = 0.3    // Wipe pattern frequency / detail (0..1)
     var wipeX: Float = 0.0         // Wipe origin X (-1..1)
@@ -36,6 +37,7 @@ enum TransitionParamID: UInt32 {
     case abMix             = 9202
     case mixMode           = 9203
     case mixBlend          = 9204
+    case mixAlphaLaw       = 9205
 
     case groupWipe         = 9210
     case wipeSoft          = 9211

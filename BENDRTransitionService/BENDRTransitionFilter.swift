@@ -57,6 +57,9 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
             "Vivid Light", "Pin Light", "Color Dodge", "Color Burn", "Divide", "Wrap Add",
             "XOR Logic", "AND Logic", "Hue", "Saturation", "Color", "Luminosity"
         ], parameterFlags: 0)
+        parmsApi.addPopupMenu(withName: "Alpha Law", parameterID: TransitionParamID.mixAlphaLaw.rawValue, defaultValue: 1, menuEntries: [
+            "Classic Peak", "Linear Alpha"
+        ], parameterFlags: 0)
 
         // Group 2: Wipe Geometry
         parmsApi.addFloatSlider(withName: "Wipe Softness", parameterID: TransitionParamID.wipeSoft.rawValue, defaultValue: 0.03, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
@@ -105,6 +108,7 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: TransitionParamID.abMix.rawValue, at: renderTime) { p.abMix = Float(fVal) }
         if parmsApi.getIntValue(&iVal, fromParameter: TransitionParamID.mixMode.rawValue, at: renderTime) { p.mixMode = Float(iVal) }
         if parmsApi.getIntValue(&iVal, fromParameter: TransitionParamID.mixBlend.rawValue, at: renderTime) { p.mixBlend = Float(iVal) }
+        if parmsApi.getIntValue(&iVal, fromParameter: TransitionParamID.mixAlphaLaw.rawValue, at: renderTime) { p.mixAlphaLaw = Float(iVal) }
 
         if parmsApi.getFloatValue(&fVal, fromParameter: TransitionParamID.wipeSoft.rawValue, at: renderTime) { p.wipeSoft = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: TransitionParamID.wipeDetail.rawValue, at: renderTime) { p.wipeDetail = Float(fVal) }

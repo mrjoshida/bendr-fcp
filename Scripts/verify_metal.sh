@@ -29,6 +29,7 @@ METAL_FILES=(
     "BENDRTransitionService/Metal/BENDRTransition.metal"
     "BENDRSpatialService/Metal/BENDRSpatial.metal"
     "BENDROpticsService/Metal/BENDROptics.metal"
+    "BENDRGradeService/Metal/BENDRGrade.metal"
 )
 
 PASSED=0

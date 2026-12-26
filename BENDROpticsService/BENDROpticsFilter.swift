@@ -45,6 +45,12 @@ public class BENDROpticsFilter: NSObject, FxTileableEffect {
         parmsApi.addFloatSlider(withName: "Dust & Lint", parameterID: OpticsParamID.dust.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Film Scratches", parameterID: OpticsParamID.scratches.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Film Grain", parameterID: OpticsParamID.grain.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
+        parmsApi.addPopupMenu(withName: "Grain Model", parameterID: OpticsParamID.grainModel.rawValue, defaultValue: 0, menuEntries: [
+            "Digital Hash",
+            "Photochemical 35mm"
+        ], parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Grain Size", parameterID: OpticsParamID.grainSize.rawValue, defaultValue: 1.0, parameterMin: 0.25, parameterMax: 4.0, sliderMin: 0.25, sliderMax: 4.0, delta: 0.05, parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Grain Chroma", parameterID: OpticsParamID.grainChroma.rawValue, defaultValue: 0.26, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
 
         // Group 3: Display & Retro HUD
         parmsApi.addFloatSlider(withName: "LCD Subpixel Grid", parameterID: OpticsParamID.lcdGrid.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
@@ -85,6 +91,9 @@ public class BENDROpticsFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.dust.rawValue, at: renderTime) { p.dust = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.scratches.rawValue, at: renderTime) { p.scratches = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.grain.rawValue, at: renderTime) { p.grain = Float(fVal) }
+        if parmsApi.getIntValue(&iVal, fromParameter: OpticsParamID.grainModel.rawValue, at: renderTime) { p.grainModel = Float(iVal) }
+        if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.grainSize.rawValue, at: renderTime) { p.grainSize = Float(fVal) }
+        if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.grainChroma.rawValue, at: renderTime) { p.grainChroma = Float(fVal) }
 
         if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.lcdGrid.rawValue, at: renderTime) { p.lcdGrid = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: OpticsParamID.osdShow.rawValue, at: renderTime) { p.osdShow = Float(fVal) }

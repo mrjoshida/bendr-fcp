@@ -28,7 +28,8 @@ let bundlePaths = [
     "BENDRSpatialApp.app/Contents/PlugIns/BENDRSpatialService.xpc",
     "BENDRSynthApp.app/Contents/PlugIns/BENDRSynthService.xpc",
     "BENDRTransitionApp.app/Contents/PlugIns/BENDRTransitionService.xpc",
-    "BENDRVHSApp.app/Contents/PlugIns/BENDRVHSService.xpc"
+    "BENDRVHSApp.app/Contents/PlugIns/BENDRVHSService.xpc",
+    "BENDRGradeApp.app/Contents/PlugIns/BENDRGradeService.xpc"
 ]
 
 let baseDir = "\(NSHomeDirectory())/Applications/BENDR"

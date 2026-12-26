@@ -523,6 +523,41 @@ targets:
           - "$(SRCROOT)/Shared/Metal"
           - "$(inherited)"
 
+  # ============================================================
+  # PHASE 5: BENDR Grade (v39.0 Master Color Grade & Palette)
+  # ============================================================
+
+  BENDRGradeApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: BENDRGradeApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bendr.fxplug.grade
+        INFOPLIST_FILE: BENDRGradeApp/Info.plist
+    dependencies:
+      - target: BENDRGradeService
+        embed: true
+        codeSign: true
+        copy:
+          destination: plugins
+
+  BENDRGradeService:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: BENDRGradeService
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bendr.fxplug.grade.service
+        INFOPLIST_FILE: BENDRGradeService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BENDRGradeService/BENDRGradeService.entitlements
+        MTL_HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/Shared/Metal"
+          - "$(inherited)"
+
 schemes:
   BENDRVHSApp:
     build:
@@ -622,6 +657,13 @@ schemes:
     run:
       config: Debug
 
+  BENDRGradeApp:
+    build:
+      targets:
+        BENDRGradeApp: all
+    run:
+      config: Debug
+
   AllPlugins:
     build:
       targets:
@@ -639,5 +681,6 @@ schemes:
         BENDRTransitionApp: all
         BENDRSpatialApp: all
         BENDROpticsApp: all
+        BENDRGradeApp: all
     run:
       config: Debug
