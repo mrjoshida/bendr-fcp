@@ -108,7 +108,9 @@ class BENDRVHSPLL {
             let ouv = ouv0 * (1 - sm) + ouv1 * sm
             let oufv = oufv0 * (1 - sm) + oufv1 * sm
             
-            d += ouv * 0.004 * (0.12 + jit)
+            if jit > 0.0005 {
+                d += ouv * 0.004 * (0.12 + jit)
+            }
             let g0 = (fy - bandC) / bw
             let bp = exp(-g0 * g0)
             d += bp * trk * oufv * 0.02

@@ -56,8 +56,6 @@ struct VHSParams {
     float rollBar;
 };
 
-#include "../../Shared/Metal/BendrCommon.h"
-
 inline float lum(texture2d<float, access::sample> tex, sampler s, float2 p) {
     float3 c = tex.sample(s, p).rgb;
     return dot(c, float3(0.299, 0.587, 0.114));
@@ -87,37 +85,51 @@ kernel void bendrVHS(
     float4 D = mix(d0, d1, fract(row));
 
     float dx = D.x, rowGain = D.y, noiseG = D.z, hfl = clamp(D.w, 0.0, 1.0);
-    
+
+    // True neutral pass-through when all VHS / sync controls are inactive (matches bendr 3aad3ac FS_SIG)
+    float sigOn = abs(dx) + abs(1.0 - rowGain) + noiseG + hfl + abs(u.vrollpos) + u.rollBar
+        + u.jitter + u.humBar + u.chromaBleed + abs(u.chromaDelay) + u.rainbow + u.dotCrawl
+        + u.ringing + u.signalNoise + u.chromaNoise + u.lumaBleed + u.vBleed + u.dropout
+        + u.genLoss + u.chromaLoss + u.tapeSpeed + u.edgeDmg + u.printThru + u.hiss
+        + u.stillNoise + u.shuttleNz;
+    if (sigOn < 0.0001) {
+        outTex.write(inTex.sample(s, uv), gid);
+        return;
+    }
+
     float gEff = 1.0 - pow(1.0 - clamp(u.genLoss, 0.0, 0.98) * 0.5, max(u.genCount, 1.0));
     float sp = u.tapeSpeed;
     float rowI = floor(uv.y * u_res.y);
-    
+
     dx += (h21(float2(rowI, floor(t * 479.0))) - 0.5) * 0.0018 * u.jitter;
-    
-    float dy = u.vrollpos + ((fmod(u.frame, 2.0) < 1.0) ? 0.5 : -0.5) * (0.25 + 0.75 * u.jitter) / u_res.y;
+
+    float dy = u.vrollpos + ((u.jitter > 0.0005) ? (((fmod(u.frame, 2.0) < 1.0) ? 0.5 : -0.5) * (0.25 + 0.75 * u.jitter) / u_res.y) : 0.0);
     float2 suv = float2(uv.x + dx, fract(uv.y + dy));
-    
+
     float px = 1.0 / u_res.x;
     float3 c0 = rgb2yiq(inTex.sample(s, fract(suv)).rgb);
     float y = c0.x;
-    
+
     float yl = lum(inTex, s, suv - float2(2.0 * px, 0.0));
     float yr = lum(inTex, s, suv + float2(2.0 * px, 0.0));
     y += u.ringing * 1.4 * (y - 0.5 * (yl + yr));
-    
-    float2 iq = float2(0.0);
-    float spread = mix(0.6, 11.0, u.chromaBleed) * (1.0 + sp * 1.7 + gEff * 1.1 + hfl * 2.2);
-    float cdel = u.chromaDelay * 10.0 * px;
-    
-    float iqw = 0.0;
-    for (int i = 0; i < 9; i++) {
-        float fi = float(i) - 4.0;
-        float2 tp = suv + float2(fi * spread * px - cdel, 0.0);
-        float inb = step(0.0, tp.x) * step(tp.x, 1.0);
-        iq += rgb2yiq(inTex.sample(s, clamp(tp, 0.0, 1.0)).rgb).yz * inb;
-        iqw += inb;
+
+    float2 iq = c0.yz;
+    if (u.chromaBleed > 0.0005 || abs(u.chromaDelay) > 0.0005 || sp > 0.0005 || gEff > 0.0005 || hfl > 0.0005) {
+        iq = float2(0.0);
+        float spread = mix(0.6, 11.0, u.chromaBleed) * (1.0 + sp * 1.7 + gEff * 1.1 + hfl * 2.2);
+        float cdel = u.chromaDelay * 10.0 * px;
+
+        float iqw = 0.0;
+        for (int i = 0; i < 9; i++) {
+            float fi = float(i) - 4.0;
+            float2 tp = suv + float2(fi * spread * px - cdel, 0.0);
+            float inb = step(0.0, tp.x) * step(tp.x, 1.0);
+            iq += rgb2yiq(inTex.sample(s, clamp(tp, 0.0, 1.0)).rgb).yz * inb;
+            iqw += inb;
+        }
+        iq /= max(iqw, 1.0);
     }
-    iq /= max(iqw, 1.0);
     
     float edge = lum(inTex, s, suv + float2(px, 0.0)) - lum(inTex, s, suv - float2(px, 0.0));
     float ph = suv.x * u_res.x * 1.85 + rowI * 2.3 + t * 10.0;
