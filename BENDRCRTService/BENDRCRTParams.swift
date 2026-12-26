@@ -62,6 +62,10 @@ struct CRTParams: BendrParams {
     var osdGlow: Float = 0.0
     var probe: Float = 0.0
     var rows: Float = 1080.0
+    var grainModel: Float = 0.0    // 0=Hash, 1=Photochemical 35mm
+    var grainSize: Float = 1.0     // Clump scale (0.25..4.0)
+    var grainChroma: Float = 0.26  // Chroma vs luma grain balance (0..1)
+    var frameGuard: Float = 0.0    // 0=Free, 1=Protected, 2=Strict
 }
 
 enum CRTParamID: UInt32 {
@@ -72,6 +76,7 @@ enum CRTParamID: UInt32 {
     case curvature          = 2005
     case cornerRound        = 2006
     case vignette           = 2007
+    case frameGuard         = 2008
 
     case groupPhosphor      = 2010
     case phosphor           = 2011
@@ -94,4 +99,7 @@ enum CRTParamID: UInt32 {
     case scratches          = 2034
     case grain              = 2035
     case osdShow            = 2036
+    case grainModel         = 2037
+    case grainSize          = 2038
+    case grainChroma        = 2039
 }

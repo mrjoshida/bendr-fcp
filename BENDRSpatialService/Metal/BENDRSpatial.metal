@@ -11,6 +11,7 @@ struct SpatialParams {
     float flipMode;
     float mirrorMode;
     float multiN;
+    float edgeMode;
     float kaleido;
     float kaleidoN;
     float kaleidoRot;
@@ -97,29 +98,39 @@ kernel void bendrSpatial(
         pos = mix(pos, folded, p.kaleido);
     }
 
-    float4 curSample = inTex.sample(smp, clamp(pos, 0.0, 1.0));
-    float3 cur = curSample.rgb;
-    float alpha = curSample.a;
+    // Edge Mode handling: 0=Black (matte outside [0,1]), 1=Tile wrap, 2=Mirror fill
+    float edgeMask = 1.0;
+    float2 samplePos = pos;
+    if (p.edgeMode < 0.5) {
+        edgeMask = step(0.0, pos.x) * step(pos.x, 1.0) * step(0.0, pos.y) * step(pos.y, 1.0);
+        samplePos = clamp(pos, 0.0, 1.0);
+    } else {
+        samplePos = wrapUV(pos, p.edgeMode);
+    }
+
+    float4 curSample = inTex.sample(smp, samplePos);
+    float3 cur = curSample.rgb * edgeMask;
+    float alpha = curSample.a * edgeMask;
 
     // Time Displacement Mapping
     if (p.tdAmt > 0.003) {
         float m = 0.0;
         if (p.tdMap < 0.5) {
-            m = 1.0 - pos.y;                                          // Slitscan vertical
+            m = 1.0 - samplePos.y;                                    // Slitscan vertical
         } else if (p.tdMap < 1.5) {
-            m = pos.x;                                                // Sweep horizontal
+            m = samplePos.x;                                          // Sweep horizontal
         } else if (p.tdMap < 2.5) {
             m = luma(cur);                                            // Luma lag map
         } else if (p.tdMap < 3.5) {
-            m = clamp(length(pos - 0.5) * 1.6, 0.0, 1.0);             // Radial center lag
+            m = clamp(length(samplePos - 0.5) * 1.6, 0.0, 1.0);       // Radial center lag
         } else {
-            m = fract(pos.y * p.res.y / 8.0);                         // Failing TBC lines
+            m = fract(samplePos.y * p.res.y / 8.0);                   // Failing TBC lines
         }
 
         m = mix(m, fract(m + p.time * 0.05), p.tdWarp);
         float tdWeight = clamp(m * p.tdSpread, 0.0, 1.0) * p.tdAmt;
 
-        float3 past = prevTex.sample(smp, clamp(pos, 0.0, 1.0)).rgb;
+        float3 past = prevTex.sample(smp, samplePos).rgb * edgeMask;
         cur = mix(cur, past, tdWeight);
     }
 

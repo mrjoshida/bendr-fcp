@@ -2,6 +2,7 @@
 using namespace metal;
 
 #include "../../Shared/Metal/BendrCommon.h"
+#include "../../Shared/Metal/BendrGrain.h"
 
 struct OpticsParams {
     float lensCA;
@@ -18,6 +19,9 @@ struct OpticsParams {
     float dust;
     float scratches;
     float grain;
+    float grainModel;
+    float grainSize;
+    float grainChroma;
     float lcdGrid;
     float osdShow;
     float osdMode;
@@ -184,10 +188,11 @@ kernel void bendrOptics(
         }
     }
 
-    // Film Grain (dynamic per frame)
+    // Film Grain (Hash or Photochemical 35mm CMY Vision3 model)
     if (p.grain > 0.003) {
-        float gn = h21(float2(gid) + fract(p.time) * float2(37.7, 71.3));
-        c += (gn - 0.5) * p.grain * 0.16 * (0.35 + 0.65 * (1.0 - luma(c)));
+        uint frameId = uint(max(0.0, floor(p.time * 60.0 + 0.5)));
+        float gs = (p.res.y / 720.0) * max(0.25, p.grainSize);
+        c = applyBendrGrain(c, float2(gid) + 0.5, gs, p.time, frameId, p.grain, clamp(p.grainChroma, 0.0, 1.0), p.grainModel, 2.0);
     }
 
     // LCD Subpixel Grid

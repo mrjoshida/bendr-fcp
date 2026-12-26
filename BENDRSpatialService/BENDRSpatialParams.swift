@@ -12,6 +12,7 @@ struct SpatialParams: BendrParams {
     var flipMode: Float = 0.0      // 0: None, 1: Flip H, 2: Flip V, 3: Flip HV
     var mirrorMode: Float = 0.0    // 0: None, 1: Mirror H, 2: Mirror V, 3: Mirror 4-Way
     var multiN: Float = 1.0        // Grid tiling count (1..8)
+    var edgeMode: Float = 0.0      // Edge fill: 0=Black, 1=Tile, 2=Mirror
 
     // Kaleidoscope Symmetries
     var kaleido: Float = 0.0       // Kaleidoscope enable/blend (0..1)
@@ -44,6 +45,7 @@ enum SpatialParamID: UInt32 {
     case flipMode          = 9406
     case mirrorMode        = 9407
     case multiN            = 9408
+    case edgeMode          = 9409
 
     case groupKaleido      = 9410
     case kaleido           = 9411

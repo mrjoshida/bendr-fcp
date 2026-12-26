@@ -43,4 +43,5 @@ enum BendrParamGroup {
     static let transitionBase = 9200
     static let spatialBase    = 9400
     static let opticsBase     = 9600
+    static let gradeBase      = 9700
 }

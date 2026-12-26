@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-make_templates.py — Generates Final Cut Pro Motion Templates for all 14 BENDR plugins
+make_templates.py - Generates Final Cut Pro Motion Templates for all 15 BENDR plugins
 and their curated preset looks.
 
 Installs templates to:
@@ -10,6 +10,7 @@ Installs templates to:
 - ~/Movies/Motion Templates.localized/Transitions.localized/BENDR - Transitions/
 """
 
+import argparse
 import os
 import sys
 import xml.sax.saxutils
@@ -41,7 +42,9 @@ PLUGINS = [
     {"name": "BENDR Synth", "uuid": "F5A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A74", "type": "effect", "desc": "Video synthesizer & pattern generator"},
     {"name": "BENDR Transition", "uuid": "F6A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A75", "type": "transition", "desc": "Video-mixer wipes, slide & keyer transition"},
     {"name": "BENDR Spatial", "uuid": "F7A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A76", "type": "effect", "desc": "Framing, multi-grid, kaleido & time displace"},
-    {"name": "BENDR Optics", "uuid": "F8A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A77", "type": "effect", "desc": "Lens aberration, halation, bloom & camcorder HUD"},
+    {"name": "BENDR Optics", "uuid": "F8A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A77", "type": "effect", "desc": "Lens aberration, halation, bloom, 35mm grain & camcorder HUD"},
+    # Phase 5
+    {"name": "BENDR Grade", "uuid": "F9A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A78", "type": "effect", "desc": "Exposure/levels/contrast/YIQ grade, channel swap, false color, 9 palettes & Bayer dither"},
 ]
 
 UUID_MAP = {p["name"]: p["uuid"] for p in PLUGINS}
@@ -423,9 +426,9 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 def generate_motr_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overrides=None):
     return generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params, overrides)
 
-def install_templates():
+def install_templates(out_dir=None):
     user_home = Path.home()
-    templates_base = user_home / "Movies" / "Motion Templates.localized"
+    templates_base = Path(out_dir).expanduser().resolve() if out_dir else (user_home / "Movies" / "Motion Templates.localized")
     effects_base = templates_base / "Effects.localized"
     transitions_base = templates_base / "Transitions.localized"
 
@@ -434,10 +437,11 @@ def install_templates():
 
     print("==================================================")
     print("🎬 Generating Final Cut Pro Motion Templates (BENDR)")
+    print(f"   Destination: {templates_base}")
     print("==================================================")
 
     # 1. Base Plugin Templates (Default Looks)
-    print("\n--- 1. Generating 14 Base Plugin Templates ---")
+    print(f"\n--- 1. Generating {len(PLUGINS)} Base Plugin Templates ---")
     param_cache = {}
     for plugin in PLUGINS:
         name = plugin["name"]
@@ -508,4 +512,7 @@ def install_templates():
     print("==================================================")
 
 if __name__ == "__main__":
-    install_templates()
+    parser = argparse.ArgumentParser(description="Generate Final Cut Pro Motion Templates for the BENDR FxPlug suite.")
+    parser.add_argument("--out-dir", default=None, help="Target Motion Templates directory (defaults to ~/Movies/Motion Templates.localized)")
+    args = parser.parse_args()
+    install_templates(out_dir=args.out_dir)

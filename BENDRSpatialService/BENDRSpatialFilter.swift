@@ -40,6 +40,9 @@ public class BENDRSpatialFilter: NSObject, FxTileableEffect {
             "None", "Mirror Horizontal", "Mirror Vertical", "Mirror 4-Way"
         ], parameterFlags: 0)
         parmsApi.addIntSlider(withName: "Multi-Grid", parameterID: SpatialParamID.multiN.rawValue, defaultValue: 1, parameterMin: 1, parameterMax: 8, sliderMin: 1, sliderMax: 8, delta: 1, parameterFlags: 0)
+        parmsApi.addPopupMenu(withName: "Edge Mode", parameterID: SpatialParamID.edgeMode.rawValue, defaultValue: 0, menuEntries: [
+            "Black", "Tile Wrap", "Mirror Fill"
+        ], parameterFlags: 0)
 
         // Group 2: Kaleidoscope Symmetries
         parmsApi.addFloatSlider(withName: "Kaleidoscope", parameterID: SpatialParamID.kaleido.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
@@ -87,6 +90,7 @@ public class BENDRSpatialFilter: NSObject, FxTileableEffect {
         if parmsApi.getIntValue(&iVal, fromParameter: SpatialParamID.flipMode.rawValue, at: renderTime) { p.flipMode = Float(iVal) }
         if parmsApi.getIntValue(&iVal, fromParameter: SpatialParamID.mirrorMode.rawValue, at: renderTime) { p.mirrorMode = Float(iVal) }
         if parmsApi.getIntValue(&iVal, fromParameter: SpatialParamID.multiN.rawValue, at: renderTime) { p.multiN = Float(iVal) }
+        if parmsApi.getIntValue(&iVal, fromParameter: SpatialParamID.edgeMode.rawValue, at: renderTime) { p.edgeMode = Float(iVal) }
 
         if parmsApi.getFloatValue(&fVal, fromParameter: SpatialParamID.kaleido.rawValue, at: renderTime) { p.kaleido = Float(fVal) }
         if parmsApi.getIntValue(&iVal, fromParameter: SpatialParamID.kaleidoN.rawValue, at: renderTime) { p.kaleidoN = Float(iVal) }

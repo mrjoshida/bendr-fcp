@@ -1,474 +1,284 @@
 #!/usr/bin/env swift
-// test_struct_alignments.swift — Validates MemoryLayout size and alignment for all 14 parameter structs
+// test_struct_alignments.swift - Validates real Swift *Params.swift structs 1:1 against Metal shader structs
 
 import Foundation
-import simd
 
 print("==================================================")
-print("📏 BENDR Parameter Struct Memory Layout & Alignment Test")
+print("📏 BENDR Swift <-> Metal Struct ABI & Alignment Test")
 print("==================================================")
 
-// Parameter struct definitions matching the 14 plugins exactly
-
-struct VHSParams {
-    var tapeSpeed: Float = 1.0
-    var tracking: Float = 0.0
-    var trackPhase: Float = 0.0
-    var trackHunt: Float = 0.0
-    var headSwitch: Float = 0.0
-    var tapeWow: Float = 0.0
-    var wowRate: Float = 0.5
-    var flutter: Float = 0.0
-    var tapeStretch: Float = 0.0
-    var edgeDmg: Float = 0.0
-    var dropout: Float = 0.0
-    var dropoutLen: Float = 0.0
-    var crease: Float = 0.0
-    var creasePos: Float = 0.0
-    var headClog: Float = 0.0
-    var azimuth: Float = 0.0
-    var genLoss: Float = 0.0
-    var genCount: Float = 1.0
-
-    var chromaBleed: Float = 0.0
-    var chromaDelay: Float = 0.0
-    var lumaBleed: Float = 0.0
-    var bleedDir: Float = 0.0
-    var vBleed: Float = 0.0
-    var rainbow: Float = 0.0
-    var dotCrawl: Float = 0.0
-    var ringing: Float = 0.0
-    var signalNoise: Float = 0.0
-    var chromaNoise: Float = 0.0
-    var chromaLoss: Float = 0.0
-    var printThru: Float = 0.0
-    var hiss: Float = 0.0
-
-    var hWobble: Float = 0.0
-    var wobbleFreq: Float = 0.5
-    var tear: Float = 0.0
-    var tearSize: Float = 0.0
-    var vRoll: Float = 0.0
-    var jitter: Float = 0.0
-    var humBar: Float = 0.0
-
-    var time: Float = 0.0
-    var frame: Float = 0.0
-    var humpos: Float = 0.0
-    var vrollpos: Float = 0.0
+struct PluginSpec {
+    let name: String
+    let swiftPath: String
+    let swiftStruct: String
+    let metalPath: String
+    let metalStruct: String
 }
 
-struct CRTParams {
-    var outModel: Float = 0.0
-    var scanlines: Float = 0.5
-    var maskDark: Float = 0.5
-    var curvature: Float = 0.0
-    var cornerRound: Float = 0.0
-    var vignette: Float = 0.0
+let specs: [PluginSpec] = [
+    PluginSpec(name: "BENDR VHS",        swiftPath: "BENDRVHSService/BENDRVHSParams.swift",             swiftStruct: "VHSParams",        metalPath: "BENDRVHSService/Metal/BENDRVHS.metal",             metalStruct: "VHSParams"),
+    PluginSpec(name: "BENDR CRT",        swiftPath: "BENDRCRTService/BENDRCRTParams.swift",             swiftStruct: "CRTParams",        metalPath: "BENDRCRTService/Metal/BENDRCRT.metal",             metalStruct: "Constants"),
+    PluginSpec(name: "BENDR Feedback",   swiftPath: "BENDRFeedbackService/BENDRFeedbackParams.swift",   swiftStruct: "FeedbackParams",   metalPath: "BENDRFeedbackService/Metal/BENDRFeedback.metal",   metalStruct: "FeedbackParams"),
+    PluginSpec(name: "BENDR Colour",     swiftPath: "BENDRColourService/BENDRColourParams.swift",       swiftStruct: "ColourParams",     metalPath: "BENDRColourService/Metal/BENDRColour.metal",       metalStruct: "ColourParams"),
+    PluginSpec(name: "BENDR Scan",       swiftPath: "BENDRScanService/BENDRScanParams.swift",           swiftStruct: "ScanParams",       metalPath: "BENDRScanService/Metal/BENDRScan.metal",           metalStruct: "ScanParams"),
+    PluginSpec(name: "BENDR Corrupt",    swiftPath: "BENDRCorruptService/BENDRCorruptParams.swift",     swiftStruct: "CorruptParams",    metalPath: "BENDRCorruptService/Metal/BENDRCorrupt.metal",     metalStruct: "CorruptParams"),
+    PluginSpec(name: "BENDR Melt",       swiftPath: "BENDRMeltService/BENDRMeltParams.swift",           swiftStruct: "MeltParams",       metalPath: "BENDRMeltService/Metal/BENDRMelt.metal",           metalStruct: "MeltParams"),
+    PluginSpec(name: "BENDR Dirty",      swiftPath: "BENDRDirtyService/BENDRDirtyParams.swift",         swiftStruct: "DirtyParams",      metalPath: "BENDRDirtyService/Metal/BENDRDirty.metal",         metalStruct: "DirtyParams"),
+    PluginSpec(name: "BENDR Flow",       swiftPath: "BENDRFlowService/BENDRFlowParams.swift",           swiftStruct: "FlowParams",       metalPath: "BENDRFlowService/Metal/BENDRFlow.metal",           metalStruct: "FlowParams"),
+    PluginSpec(name: "BENDR Signal Lab", swiftPath: "BENDRSignalLabService/BENDRSignalLabParams.swift", swiftStruct: "SignalLabParams",  metalPath: "BENDRSignalLabService/Metal/BENDRSignalLab.metal", metalStruct: "SignalLabParams"),
+    PluginSpec(name: "BENDR Synth",      swiftPath: "BENDRSynthService/BENDRSynthParams.swift",         swiftStruct: "SynthParams",      metalPath: "BENDRSynthService/Metal/BENDRSynth.metal",         metalStruct: "SynthParams"),
+    PluginSpec(name: "BENDR Transition", swiftPath: "BENDRTransitionService/BENDRTransitionParams.swift", swiftStruct: "TransitionParams", metalPath: "BENDRTransitionService/Metal/BENDRTransition.metal", metalStruct: "TransitionParams"),
+    PluginSpec(name: "BENDR Spatial",    swiftPath: "BENDRSpatialService/BENDRSpatialParams.swift",     swiftStruct: "SpatialParams",    metalPath: "BENDRSpatialService/Metal/BENDRSpatial.metal",     metalStruct: "SpatialParams"),
+    PluginSpec(name: "BENDR Optics",     swiftPath: "BENDROpticsService/BENDROpticsParams.swift",       swiftStruct: "OpticsParams",     metalPath: "BENDROpticsService/Metal/BENDROptics.metal",       metalStruct: "OpticsParams"),
+    PluginSpec(name: "BENDR Grade",      swiftPath: "BENDRGradeService/BENDRGradeParams.swift",         swiftStruct: "GradeParams",      metalPath: "BENDRGradeService/Metal/BENDRGrade.metal",         metalStruct: "GradeParams"),
+]
 
-    var phosphor: Float = 0.0
-    var bloom: Float = 0.0
-    var bloomRad: Float = 0.5
-    var halation: Float = 0.0
+enum ScalarKind: String, Equatable {
+    case f32
+    case u32
+    case i32
+    case f32x2
+    case f32x3
+    case f32x4
 
-    var outGamma: Float = 1.0
-    var outBright: Float = 1.0
-    var outContrast: Float = 1.0
-    var outSat: Float = 1.0
-    var outWarmth: Float = 0.0
-    var whiteClip: Float = 1.0
+    var size: Int {
+        switch self {
+        case .f32, .u32, .i32: return 4
+        case .f32x2: return 8
+        case .f32x3: return 16
+        case .f32x4: return 16
+        }
+    }
 
-    var bezel: Float = 0.0
-    var glassRefl: Float = 0.0
-    var dust: Float = 0.0
-    var scratches: Float = 0.0
-    var grain: Float = 0.0
-    var osdShow: Float = 0.0
-
-    var time: Float = 0.0
+    var alignment: Int {
+        switch self {
+        case .f32, .u32, .i32: return 4
+        case .f32x2: return 8
+        case .f32x3: return 16
+        case .f32x4: return 16
+        }
+    }
 }
 
-struct FeedbackParams {
-    var srcAspect: Float = 1.7777778
-    var hasSrc: Float = 1.0
-    var hasDelay: Float = 0.0
-    var time: Float = 0.0
-
-    var fbAmount: Float = 0.0
-    var fbZoom: Float = 0.0
-    var fbRotate: Float = 0.0
-    var fbHue: Float = 0.0
-    var fbShiftX: Float = 0.0
-    var fbShiftY: Float = 0.0
-    var fbMode: Float = 0.0
-
-    var echo: Float = 0.0
-    var srcZoom: Float = 0.0
-    var srcX: Float = 0.0
-    var srcY: Float = 0.0
-    var srcRot: Float = 0.0
-    var edgeMode: Float = 0.0
-
-    var flipMode: Float = 0.0
-    var mirrorMode: Float = 0.0
-    var multiN: Float = 1.0
-    var shakeX: Float = 0.0
-    var shakeY: Float = 0.0
-
-    var kaleido: Float = 0.0
-    var kaleidoN: Float = 3.0
-    var kaleidoRot: Float = 0.0
-    var kaleidoX: Float = 0.0
-    var kaleidoY: Float = 0.0
-
-    var fbShearX: Float = 0.0
-    var fbShearY: Float = 0.0
-    var fbGainR: Float = 1.0
-    var fbGainG: Float = 1.0
-    var fbGainB: Float = 1.0
-    var fbSat: Float = 1.0
-    var fbVal: Float = 1.0
-    var fbPost: Float = 0.0
-    var fbChromOff: Float = 0.0
-
-    var fbBlur: Float = 0.0
-    var fbBlur2: Float = 0.0
-    var fbSharp: Float = 0.0
-    var fbDrive: Float = 1.0
-    var fbPivot: Float = 0.5
-    var fbThresh: Float = 0.0
-    var fbThreshSoft: Float = 0.05
-
-    var fbNoise: Float = 0.0
-    var fbNoiseScale: Float = 0.5
-    var fbRoll: Float = 0.0
-    var fbJitter: Float = 0.0
-
-    var fbWrap: Float = 0.0
-    var fbMirror: Float = 0.0
-    var fbBlend: Float = 0.0
-    var fbNL: Float = 0.0
-    var fbInvert: Float = 0.0
-    var autoGain: Float = 0.0
-    var fbFlip: Float = 0.0
-    var generationCount: UInt32 = 0
+struct FieldDecl {
+    let name: String
+    let kind: ScalarKind
 }
 
-struct ColourParams {
-    var rGain: Float = 1.0
-    var gGain: Float = 1.0
-    var bGain: Float = 1.0
-    var saturation: Float = 1.0
-    var hue: Float = 0.0
-    var brightness: Float = 0.0
-    var contrast: Float = 1.0
-
-    var posterize: Float = 0.0
-    var solarize: Float = 0.0
-    var negative: Float = 0.0
-    var negMode: Float = 0.0
-    var monoCol: Float = 0.0
-    var monoHue: Float = 0.0
-    var colorPass: Float = 0.0
-    var passHue: Float = 0.0
-    var passWidth: Float = 0.1
-    var silhouette: Float = 0.0
-    var silThresh: Float = 0.5
-    var silHue: Float = 0.0
-    var glow: Float = 0.0
-
-    var findEdge: Float = 0.0
-    var edgeHue: Float = 0.0
-    var emboss: Float = 0.0
-    var embossDir: Float = 0.0
-    var diffAmt: Float = 0.0
-    var diffScale: Float = 1.0
-    var ampAmt: Float = 0.0
-    var ampBands: Float = 4.0
-
-    var colorize: Float = 0.0
-    var colorBands: Float = 4.0
-    var colorSweep: Float = 0.0
-    var rgbSep: Float = 0.0
-    var invFlick: Float = 0.0
-
-    var contour: Float = 0.0
-    var contourBands: Float = 8.0
-    var contourWidth: Float = 0.05
-    var contourHue: Float = 0.0
-    var contourFill: Float = 0.0
-    var lumaSteps: Float = 0.0
-    var stepCount: Float = 4.0
-    var dither: Float = 0.0
-
-    var mline: Float = 0.0
-    var mlineScale: Float = 0.5
-    var mlineGain: Float = 1.0
-    var mlineFb: Float = 0.0
-    var mlineWin: Float = 0.5
-    var mlineCol: Float = 0.0
-
-    var time: Float = 0.0
+func extractStructBody(source: String, structName: String) -> String? {
+    let cleaned = stripComments(source)
+    let pattern = "struct\\s+\(NSRegularExpression.escapedPattern(for: structName))\\b[^{]*\\{"
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+          let match = regex.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+          let openRange = Range(match.range, in: cleaned) else {
+        return nil
+    }
+    var depth = 1
+    var idx = openRange.upperBound
+    let start = idx
+    while idx < cleaned.endIndex && depth > 0 {
+        let ch = cleaned[idx]
+        if ch == "{" { depth += 1 }
+        else if ch == "}" { depth -= 1 }
+        if depth == 0 {
+            return String(cleaned[start..<idx])
+        }
+        idx = cleaned.index(after: idx)
+    }
+    return nil
 }
 
-struct ScanParams {
-    var lines: Float = 320.0
-    var samples: Float = 256.0
-    var scanAmt: Float = 0.5
-    var scanWidth: Float = 0.12
-    var scanVel: Float = 0.8
-    var scanTiltX: Float = 0.0
-    var scanTiltY: Float = 0.0
-    var scanPersp: Float = 0.3
-    var scanCurve: Float = 0.0
-    var scanCollapse: Float = 0.0
-    var scanRevH: Float = 0.0
-    var scanRevV: Float = 0.0
-    var scanWobAmt: Float = 0.0
-    var scanWobFreq: Float = 0.25
-    var scanWobLock: Float = 1.0
-    var scanLissa: Float = 0.0
-    var scanSkew: Float = 0.0
-    var scanGain: Float = 1.0
-    var scanMono: Float = 0.0
-    var scanHue: Float = 0.0
-    var time: Float = 0.0
+func stripComments(_ body: String) -> String {
+    var out = body
+    if let blockRegex = try? NSRegularExpression(pattern: "/\\*[\\s\\S]*?\\*/") {
+        out = blockRegex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "")
+    }
+    if let lineRegex = try? NSRegularExpression(pattern: "//[^\\n]*") {
+        out = lineRegex.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "")
+    }
+    return out
 }
 
-struct CorruptParams {
-    var pixelSort: Float = 0.0
-    var sortThresh: Float = 0.5
-    var blockShift: Float = 0.0
-    var blockSize: Float = 0.5
-    var dotify: Float = 0.0
-    var dotSize: Float = 0.5
-    var driftWarp: Float = 0.0
-    var fmWarp: Float = 0.0
-    var dctAmt: Float = 0.0
-    var dctQ: Float = 0.25
-    var dctBlock: Float = 0.35
-    var time: Float = 0.0
+func mapSwiftType(_ raw: String) -> ScalarKind? {
+    switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+    case "Float": return .f32
+    case "UInt32": return .u32
+    case "Int32": return .i32
+    case "SIMD2<Float>", "simd_float2": return .f32x2
+    case "SIMD3<Float>", "simd_float3": return .f32x3
+    case "SIMD4<Float>", "simd_float4": return .f32x4
+    default: return nil
+    }
 }
 
-struct MeltParams {
-    var meltMode: Float = 0.0
-    var edgeAmt: Float = 0.0
-    var edgeHold: Float = 0.0
-    var edgeWidth: Float = 0.5
-    var edgeCreep: Float = 0.0
-    var edgeSwirl: Float = 0.0
-    var meltZoom: Float = 0.0
-    var meltDir: Float = 0.0
-    var meltGate: Float = 0.0
-    var meltSoft: Float = 0.5
-    var edgeChroma: Float = 0.0
-    var meltHue: Float = 0.0
-    var time: Float = 0.0
+func mapMetalType(_ raw: String) -> ScalarKind? {
+    switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+    case "float": return .f32
+    case "uint", "uint32_t": return .u32
+    case "int", "int32_t": return .i32
+    case "float2": return .f32x2
+    case "float3": return .f32x3
+    case "float4": return .f32x4
+    default: return nil
+    }
 }
 
-struct DirtyParams {
-    var mixDirt: Float = 0.0
-    var mixDirtRate: Float = 0.5
-    var mixDirtKnock: Float = 0.0
-    var mixDirtDrop: Float = 0.0
-    var mixDirtCut: Float = 0.0
-    var mixDirtNoise: Float = 0.0
-    var time: Float = 0.0
+func parseSwiftFields(body: String) -> ([FieldDecl], [String]) {
+    let cleaned = stripComments(body)
+    let pattern = "\\bvar\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*([A-Za-z0-9_<>]+)"
+    guard let regex = try? NSRegularExpression(pattern: pattern) else { return ([], ["regex error"]) }
+    var fields: [FieldDecl] = []
+    var errors: [String] = []
+    for line in cleaned.components(separatedBy: .newlines) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || trimmed.hasPrefix("func ") || trimmed.hasPrefix("static ") || trimmed.hasPrefix("init") || trimmed.contains("{") {
+            continue
+        }
+        let ns = trimmed as NSString
+        if let m = regex.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) {
+            let name = ns.substring(with: m.range(at: 1))
+            let typeStr = ns.substring(with: m.range(at: 2))
+            if let kind = mapSwiftType(typeStr) {
+                fields.append(FieldDecl(name: name, kind: kind))
+            } else {
+                errors.append("Unsupported Swift field type '\(typeStr)' on '\(name)'")
+            }
+        }
+    }
+    return (fields, errors)
 }
 
-struct FlowParams {
-    var flowField: Float = 0.0
-    var moshVec: Float = 0.0
-    var flowGain: Float = 1.0
-    var flowCurl: Float = 0.0
-    var flowEdge: Float = 0.0
-    var mosh: Float = 0.0
-    var moshGate: Float = 0.0
-    var timeGrad: Float = 0.0
-    var shearAxis: Float = 0.0
-    var melt: Float = 0.0
-    var meltDir: Float = 0.0
-    var meltGate: Float = 0.0
-    var swirl: Float = 0.0
-    var swirlScale: Float = 0.5
-    var swirlSpeed: Float = 0.5
-    var moshBlock: Float = 0.0
-    var moshBlockSize: Float = 0.5
-    var moshRate: Float = 0.5
-    var flowStretch: Float = 0.0
-    var flowRepel: Float = 0.0
-    var flowNoise: Float = 0.0
-    var flowSharp: Float = 0.0
-    var flowHue: Float = 0.0
-    var flowFade: Float = 0.0
-    var time: Float = 0.0
+func parseMetalFields(body: String) -> ([FieldDecl], [String]) {
+    let cleaned = stripComments(body)
+    let typeRegex = try? NSRegularExpression(pattern: "^\\s*([A-Za-z_][A-Za-z0-9_]*)\\s+(.+)$")
+    var fields: [FieldDecl] = []
+    var errors: [String] = []
+    for stmt in cleaned.components(separatedBy: ";") {
+        let trimmed = stmt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { continue }
+        let ns = trimmed as NSString
+        guard let regex = typeRegex,
+              let m = regex.firstMatch(in: trimmed, range: NSRange(location: 0, length: ns.length)) else {
+            continue
+        }
+        let typeStr = ns.substring(with: m.range(at: 1))
+        let rest = ns.substring(with: m.range(at: 2))
+        guard let kind = mapMetalType(typeStr) else {
+            errors.append("Unsupported Metal field type '\(typeStr)' in '\(trimmed)'")
+            continue
+        }
+        for rawName in rest.components(separatedBy: ",") {
+            let namePart = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if namePart.isEmpty { continue }
+            if namePart.contains("[") {
+                errors.append("Unsupported fixed-size Metal array field '\(namePart)' in struct")
+                continue
+            }
+            fields.append(FieldDecl(name: namePart, kind: kind))
+        }
+    }
+    return (fields, errors)
 }
 
-struct SignalLabParams {
-    var sparseJit: Float = 0.0
-    var jitThresh: Float = 0.5
-    var fmAmt: Float = 0.0
-    var fmCarrier: Float = 0.5
-    var slitscan: Float = 0.0
-    var slitDir: Float = 0.0
-    var rowSmear: Float = 0.0
-    var pngAmt: Float = 0.0
-    var pngDir: Float = 0.0
-    var pngRun: Float = 0.5
-    var ntscArt: Float = 0.0
-    var ntscFringe: Float = 0.0
-    var snow: Float = 0.0
-    var snowAniso: Float = 0.0
-    var moire: Float = 0.0
-    var moireFreq: Float = 0.5
-    var bitCrush: Float = 0.0
-    var bitScale: Float = 0.5
-    var bandKey: Float = 0.0
-    var bandN: Float = 4.0
-    var bandHue: Float = 0.0
-    var fieldMod: Float = 0.0
-    var fieldSrc: Float = 0.0
-    var fieldWarp: Float = 0.0
-    var fieldHue: Float = 0.0
-    var time: Float = 0.0
+func computeLayout(_ fields: [FieldDecl]) -> (offsets: [Int], size: Int, align: Int, stride: Int) {
+    var offset = 0
+    var maxAlign = 1
+    var offsets: [Int] = []
+    for f in fields {
+        let a = f.kind.alignment
+        if a > maxAlign { maxAlign = a }
+        let rem = offset % a
+        if rem != 0 { offset += (a - rem) }
+        offsets.append(offset)
+        offset += f.kind.size
+    }
+    let size = offset
+    let rem = size % maxAlign
+    let stride = rem == 0 ? size : size + (maxAlign - rem)
+    return (offsets, size, maxAlign, stride)
 }
 
-struct SynthParams {
-    var shape: Float = 0.0
-    var wave: Float = 0.0
-    var colmode: Float = 2.0
-    var genFreqX: Float = 2.0
-    var genFreqY: Float = 2.0
-    var genPhase: Float = 0.0
-    var genRate: Float = 0.5
-    var genRot: Float = 0.0
-    var genSkew: Float = 0.0
-    var genFM: Float = 0.0
-    var genPulse: Float = 0.5
-    var genFold: Float = 0.0
-    var genComp: Float = 0.0
-    var genThresh: Float = 0.0
-    var genSoft: Float = 0.1
-    var genFoldN: Float = 2.0
-    var genCX: Float = 0.0
-    var genCY: Float = 0.0
-    var genZoom: Float = 1.0
-    var genWarp: Float = 0.0
-    var genHue: Float = 0.55
-    var genSpread: Float = 1.0
-    var genSat: Float = 0.9
-    var genBright: Float = 1.0
-    var genBands: Float = 6.0
-    var blendWithSource: Float = 0.0
-    var time: Float = 0.0
-}
+let rootDir = FileManager.default.currentDirectoryPath
+var passCount = 0
+var failCount = 0
 
-struct TransitionParams {
-    var abMix: Float = 0.5
-    var mixMode: Float = 0.0
-    var mixBlend: Float = 0.0
-    var wipeSoft: Float = 0.03
-    var wipeDetail: Float = 0.3
-    var wipeX: Float = 0.0
-    var wipeY: Float = 0.0
-    var wipeInv: Float = 0.0
-    var wipeBord: Float = 0.0
-    var wipeBordCol: Float = 0.0
-    var wipeRep: Float = 1.0
-    var mixKey: Float = 0.0
-    var mixKeyThresh: Float = 0.5
-    var mixKeySoft: Float = 0.2
-    var mixKeyHue: Float = 0.33
-    var mixKeyInv: Float = 0.0
-    var mixKeyGain: Float = 0.5
-    var mixKeyDens: Float = 1.0
-    var mixKeyEdge: Float = 0.0
-    var mixKeyEdgeCol: Float = 0.0
-    var mixKeyShadow: Float = 0.0
-    var time: Float = 0.0
-}
+for spec in specs {
+    let swiftURL = URL(fileURLWithPath: "\(rootDir)/\(spec.swiftPath)")
+    let metalURL = URL(fileURLWithPath: "\(rootDir)/\(spec.metalPath)")
 
-struct SpatialParams {
-    var srcZoom: Float = 1.0
-    var srcX: Float = 0.0
-    var srcY: Float = 0.0
-    var srcRot: Float = 0.0
-    var flipMode: Float = 0.0
-    var mirrorMode: Float = 0.0
-    var multiN: Float = 1.0
-    var kaleido: Float = 0.0
-    var kaleidoN: Float = 3.0
-    var kaleidoRot: Float = 0.0
-    var kaleidoX: Float = 0.0
-    var kaleidoY: Float = 0.0
-    var shake: Float = 0.0
-    var shakeRate: Float = 0.5
-    var tdAmt: Float = 0.0
-    var tdMap: Float = 0.0
-    var tdSpread: Float = 0.5
-    var tdSoft: Float = 0.5
-    var tdWarp: Float = 0.0
-    var time: Float = 0.0
-}
+    guard let swiftSrc = try? String(contentsOf: swiftURL, encoding: .utf8),
+          let metalSrc = try? String(contentsOf: metalURL, encoding: .utf8) else {
+        print("  ❌ \(spec.name): failed to read Swift or Metal source")
+        failCount += 1
+        continue
+    }
 
-struct OpticsParams {
-    var lensCA: Float = 0.0
-    var lensStreak: Float = 0.0
-    var streakHue: Float = 0.0
-    var bloom: Float = 0.0
-    var bloomRad: Float = 0.5
-    var halation: Float = 0.0
-    var vignette: Float = 0.0
-    var lensSmudge: Float = 0.0
-    var lightLeak: Float = 0.0
-    var leakHue: Float = 0.0
-    var gateHair: Float = 0.0
-    var dust: Float = 0.0
-    var scratches: Float = 0.0
-    var grain: Float = 0.0
-    var lcdGrid: Float = 0.0
-    var osdShow: Float = 0.0
-    var osdMode: Float = 0.0
-    var osdGlow: Float = 0.5
-    var time: Float = 0.0
-}
+    guard let swiftBody = extractStructBody(source: swiftSrc, structName: spec.swiftStruct),
+          let metalBody = extractStructBody(source: metalSrc, structName: spec.metalStruct) else {
+        print("  ❌ \(spec.name): could not locate struct \(spec.swiftStruct) / \(spec.metalStruct)")
+        failCount += 1
+        continue
+    }
 
-func testStruct<T>(name: String, type: T.Type) -> Bool {
-    let size = MemoryLayout<T>.size
-    let stride = MemoryLayout<T>.stride
-    let alignment = MemoryLayout<T>.alignment
-    
-    // Metal constant buffer alignment requirement: at least 4-byte alignment, 4-byte multiple stride
-    let is4ByteAligned = (alignment >= 4)
-    let isMultipleOf4 = (stride % 4 == 0)
-    
-    let ok = is4ByteAligned && isMultipleOf4
-    let status = ok ? "✅ OK" : "❌ MISALIGNED"
-    
-    print("  \(name): size=\(size)B, stride=\(stride)B, align=\(alignment)B \(status)")
-    return ok
-}
+    let (sFields, sErrs) = parseSwiftFields(body: swiftBody)
+    let (mFields, mErrs) = parseMetalFields(body: metalBody)
 
-var allPassed = true
-allPassed = testStruct(name: "VHSParams", type: VHSParams.self) && allPassed
-allPassed = testStruct(name: "CRTParams", type: CRTParams.self) && allPassed
-allPassed = testStruct(name: "FeedbackParams", type: FeedbackParams.self) && allPassed
-allPassed = testStruct(name: "ColourParams", type: ColourParams.self) && allPassed
-allPassed = testStruct(name: "ScanParams", type: ScanParams.self) && allPassed
-allPassed = testStruct(name: "CorruptParams", type: CorruptParams.self) && allPassed
-allPassed = testStruct(name: "MeltParams", type: MeltParams.self) && allPassed
-allPassed = testStruct(name: "DirtyParams", type: DirtyParams.self) && allPassed
-allPassed = testStruct(name: "FlowParams", type: FlowParams.self) && allPassed
-allPassed = testStruct(name: "SignalLabParams", type: SignalLabParams.self) && allPassed
-allPassed = testStruct(name: "SynthParams", type: SynthParams.self) && allPassed
-allPassed = testStruct(name: "TransitionParams", type: TransitionParams.self) && allPassed
-allPassed = testStruct(name: "SpatialParams", type: SpatialParams.self) && allPassed
-allPassed = testStruct(name: "OpticsParams", type: OpticsParams.self) && allPassed
+    var issues: [String] = sErrs + mErrs
+    if sFields.isEmpty || mFields.isEmpty {
+        issues.append("parsed 0 fields (swift=\(sFields.count), metal=\(mFields.count))")
+    }
+    if sFields.count != mFields.count {
+        issues.append("field count mismatch: swift=\(sFields.count) vs metal=\(mFields.count)")
+    }
+
+    let sLayout = computeLayout(sFields)
+    let mLayout = computeLayout(mFields)
+
+    let pairCount = min(sFields.count, mFields.count)
+    for i in 0..<pairCount {
+        let sf = sFields[i]
+        let mf = mFields[i]
+        if sf.kind != mf.kind {
+            issues.append("field #\(i) type mismatch: swift \(sf.name):\(sf.kind.rawValue) vs metal \(mf.name):\(mf.kind.rawValue)")
+        }
+        if sLayout.offsets[i] != mLayout.offsets[i] {
+            issues.append("field #\(i) offset mismatch: swift @\(sLayout.offsets[i])B vs metal @\(mLayout.offsets[i])B")
+        }
+        if sf.name != mf.name {
+            // Note minor naming differences only as an error if types differ; check exact names except known legacy aliases
+            let allowedAliases: Set<String> = [
+                "rGain:rG", "gGain:gG", "bGain:bG",
+                "lines:scanLines", "samples:scanSamples"
+            ]
+            if !allowedAliases.contains("\(sf.name):\(mf.name)") && !allowedAliases.contains("\(mf.name):\(sf.name)") {
+                issues.append("field #\(i) name drift: swift '\(sf.name)' vs metal '\(mf.name)'")
+            }
+        }
+    }
+
+    if sLayout.size != mLayout.size || sLayout.stride != mLayout.stride || sLayout.align != mLayout.align {
+        issues.append("layout mismatch: swift(\(sLayout.size)B/\(sLayout.stride)B/a\(sLayout.align)) vs metal(\(mLayout.size)B/\(mLayout.stride)B/a\(mLayout.align))")
+    }
+    if sLayout.align < 4 || sLayout.stride % 4 != 0 {
+        issues.append("Metal buffer alignment violation: stride=\(sLayout.stride), align=\(sLayout.align)")
+    }
+
+    if issues.isEmpty {
+        print("  ✅ \(spec.name) (\(spec.swiftStruct) <-> \(spec.metalStruct)): \(sFields.count) fields, size=\(sLayout.size)B, stride=\(sLayout.stride)B, align=\(sLayout.align)B")
+        passCount += 1
+    } else {
+        print("  ❌ \(spec.name) (\(spec.swiftStruct) <-> \(spec.metalStruct)):")
+        for err in issues {
+            print("     - \(err)")
+        }
+        failCount += 1
+    }
+}
 
 print("==================================================")
-if allPassed {
-    print("🎉 All 14 Parameter Structs Match Metal Memory Alignment!")
+if failCount == 0 {
+    print("🎉 All \(passCount)/\(specs.count) Real Swift <-> Metal Parameter Structs Match Byte-for-Byte!")
 } else {
-    print("❌ Some structs have alignment issues.")
+    print("❌ \(failCount) struct ABI mismatch(es) found (\(passCount)/\(specs.count) passed).")
     exit(1)
 }

@@ -12,9 +12,11 @@ struct Constants {
     float lensDist, lensCA, lensStreak, streakHue, lensSmudge;
     float lightLeak, leakHue, gateWeave, gateHair, stuckPix, lcdGrid;
     float osdShow, osdGlow, probe, rows;
+    float grainModel, grainSize, grainChroma, frameGuard;
 };
 
 #include "../../Shared/Metal/BendrCommon.h"
+#include "../../Shared/Metal/BendrGrain.h"
 
 inline float vnoise(float2 p) {
     float2 i = floor(p), f = fract(p);
@@ -82,17 +84,34 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
     float2 res = float2(outTex.get_width(), outTex.get_height());
     float2 uv = (float2(gid) + 0.5) / res;
     
+    // FRAME GUARD enforcement (0=Free, 1=Protected holds geometry/matte, 2=Strict also holds bezel/glass/vignette/safeArea)
+    // Note: gateWeave is held in Protected mode here because FCP CRT does not apply an overscan safety margin.
+    bool guardProt = u.frameGuard > 0.5;
+    bool guardStrict = u.frameGuard > 1.5;
+    float effCurv = guardProt ? 0.0 : u.curvature;
+    float effCorner = guardProt ? 0.0 : u.cornerRound;
+    float effHvSag = guardProt ? 0.0 : u.hvSag;
+    float effLensDist = guardProt ? 0.0 : u.lensDist;
+    float effGateWeave = guardProt ? 0.0 : u.gateWeave;
+    float effRollShut = guardProt ? 0.0 : u.rollShutter;
+    float effLetterbox = guardProt ? 0.0 : u.letterbox;
+    float effPillarbox = guardProt ? 0.0 : u.pillarbox;
+    float effVignette = guardStrict ? 0.0 : u.vignette;
+    float effBezel = guardStrict ? 0.0 : u.bezel;
+    float effGlassRefl = guardStrict ? 0.0 : u.glassRefl;
+    float effSafeArea = guardStrict ? 0.0 : u.safeArea;
+
     // --- Authentic CRT Balloon Curvature ---
     float2 origP = (uv - 0.5) * 2.0; // [-1, 1] screen space
     float2 p = origP;
     
     float sag = 0.0;
-    if(u.hvSag > 0.003) { 
-        sag = u.hvSag * 0.02 * (lum3(u_tex.sample(s, float2(0.5)).rgb) + 0.35); 
+    if(effHvSag > 0.003) { 
+        sag = effHvSag * 0.02 * (lum3(u_tex.sample(s, float2(0.5)).rgb) + 0.35); 
     }
     
-    if (u.curvature > 0.001) {
-        float k = u.curvature * 0.20;
+    if (effCurv > 0.001) {
+        float k = effCurv * 0.20;
         float r2 = p.x * p.x + p.y * p.y;
         p = p * (1.0 + r2 * k);
         p.y -= sag;
@@ -100,29 +119,29 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
     
     float2 cuv = p * 0.5 + 0.5;
     
-    if(abs(u.lensDist) > 0.003) {
+    if(abs(effLensDist) > 0.003) {
         float2 dl = cuv - 0.5; 
         float r2 = dot(dl, dl);
-        cuv = 0.5 + dl * (1.0 + u.lensDist * 0.2 * r2);
+        cuv = 0.5 + dl * (1.0 + effLensDist * 0.2 * r2);
     }
     
-    if(u.gateWeave > 0.003) {
+    if(effGateWeave > 0.003) {
         float tw = u.time * 1.7;
         float2 wv = float2(vnoise(float2(tw, 3.1)) - 0.5, vnoise(float2(tw * 0.8 + 11.0, 7.9)) - 0.5);
         wv += float2(0.0, (h21(float2(floor(u.time * 24.0), 5.0)) - 0.5) * 0.35);
-        cuv += wv * u.gateWeave * 0.015;
+        cuv += wv * effGateWeave * 0.015;
     }
     
-    if(u.rollShutter > 0.003) { 
-        cuv.y += sin((uv.y * 3.0 + u.time * 0.7) * 3.14159) * u.rollShutter * 0.004; 
+    if(effRollShut > 0.003) { 
+        cuv.y += sin((uv.y * 3.0 + u.time * 0.7) * 3.14159) * effRollShut * 0.004; 
     }
     
     // --- Tube Mask / Rounded CRT Glass Bezel (SDF) ---
     float tube = 1.0;
     if (cuv.x < 0.0 || cuv.x > 1.0 || cuv.y < 0.0 || cuv.y > 1.0) {
         tube = 0.0;
-    } else if (u.cornerRound > 0.001) {
-        float r = clamp(u.cornerRound * 0.12, 0.002, 0.25);
+    } else if (effCorner > 0.001) {
+        float r = clamp(effCorner * 0.12, 0.002, 0.25);
         float2 q = abs(cuv - 0.5) * 2.0; // [0, 1]
         float2 b = float2(1.0) - float2(r * 2.0);
         float2 cornerDist = max(q - b, float2(0.0));
@@ -183,7 +202,7 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
     if (u.scanlines > 0.001) {
         float lines = (u.rows > 0.0 && u.rows <= 720.0) ? u.rows : 240.0;
         // True graduated balloon curvature: scanlines arch upwards at top (dome), curve downwards at bottom, perfectly flat at equator
-        float edgeCurve = u.curvature * 0.20;
+        float edgeCurve = effCurv * 0.20;
         float scanY = origP.y * (1.0 + (1.0 - origP.x * origP.x) * edgeCurve);
         float scanNorm = scanY * 0.5 + 0.5;
         
@@ -221,21 +240,21 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
     c = min(c, float3(u.whiteClip));
     
     // Vignette
-    if (u.vignette > 0.001) {
+    if (effVignette > 0.001) {
         float2 vp = (uv - 0.5) * float2(res.x / res.y, 1.0);
-        float vig = 1.0 - smoothstep(0.4, 1.2, length(vp)) * u.vignette * 0.75;
+        float vig = 1.0 - smoothstep(0.4, 1.2, length(vp)) * effVignette * 0.75;
         c *= clamp(vig, 0.0, 1.0);
     }
     
     // Glass reflection
-    if(u.glassRefl > 0.003) {
+    if(effGlassRefl > 0.003) {
         float g = smoothstep(0.75, 0.0, length(uv - float2(0.28, 0.78)));
-        c += g * u.glassRefl * 0.16;
-        c += smoothstep(0.5, 0.0, abs(uv.x - uv.y * 0.4 - 0.15)) * u.glassRefl * 0.05;
+        c += g * effGlassRefl * 0.16;
+        c += smoothstep(0.5, 0.0, abs(uv.x - uv.y * 0.4 - 0.15)) * effGlassRefl * 0.05;
     }
-    if(u.bezel > 0.003) {
+    if(effBezel > 0.003) {
         float edge = smoothstep(0.0, 0.06, min(min(cuv.x, 1.0 - cuv.x), min(cuv.y, 1.0 - cuv.y)));
-        c = mix(c * 0.15, c, mix(1.0, edge, u.bezel));
+        c = mix(c * 0.15, c, mix(1.0, edge, effBezel));
     }
     if(u.ovMoire > 0.003) {
         float mo = sin(float(gid.x) * 2.399) * sin(float(gid.y) * 2.017);
@@ -252,18 +271,19 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
         if(sx > 1.0 - u.scratches * 0.05) c += float3(0.35) * smoothstep(0.0, 0.3, uv.y);
     }
     if(u.grain > 0.003) {
-        float gn = h21(float2(gid) + fract(u.time) * float2(37.7, 71.3));
-        c += (gn - 0.5) * u.grain * 0.16 * (0.35 + 0.65 * (1.0 - lum3(c)));
+        uint frameId = uint(max(0.0, floor(u.time * 60.0 + 0.5)));
+        float gs = (res.y / 720.0) * max(0.25, u.grainSize);
+        c = applyBendrGrain(c, float2(gid) + 0.5, gs, u.time, frameId, u.grain, clamp(u.grainChroma, 0.0, 1.0), u.grainModel, max(1.0, u.whiteClip));
     }
     
-    if(u.letterbox > 0.001 && (uv.y < u.letterbox || uv.y > 1.0 - u.letterbox)) c = float3(0.0);
-    if(u.pillarbox > 0.001 && (uv.x < u.pillarbox || uv.x > 1.0 - u.pillarbox)) c = float3(0.0);
-    if(u.safeArea > 0.003) {
+    if(effLetterbox > 0.001 && (uv.y < effLetterbox || uv.y > 1.0 - effLetterbox)) c = float3(0.0);
+    if(effPillarbox > 0.001 && (uv.x < effPillarbox || uv.x > 1.0 - effPillarbox)) c = float3(0.0);
+    if(effSafeArea > 0.003) {
         float2 d90 = abs(uv - 0.5) - float2(0.45, 0.45);
         float2 d80 = abs(uv - 0.5) - float2(0.40, 0.40);
         float g1 = step(-0.002, max(d90.x, d90.y)) * step(max(d90.x, d90.y), 0.002);
         float g2 = step(-0.002, max(d80.x, d80.y)) * step(max(d80.x, d80.y), 0.002);
-        c = mix(c, float3(0.2, 1.0, 0.9), (g1 + g2) * u.safeArea * 0.8);
+        c = mix(c, float3(0.2, 1.0, 0.9), (g1 + g2) * effSafeArea * 0.8);
     }
     
     outTex.write(float4(max(c, 0.0) * tube * u_tex.sample(s, clamp(cuv, 0.0, 1.0)).a, 1.0), gid);

@@ -21,6 +21,9 @@ struct OpticsParams: BendrParams {
     var dust: Float = 0.0          // Dust & lint specks (0..1)
     var scratches: Float = 0.0     // Film stock vertical scratches (0..1)
     var grain: Float = 0.0         // Film grain (0..1)
+    var grainModel: Float = 0.0    // 0=Digital Hash, 1=Photochemical 35mm
+    var grainSize: Float = 1.0     // Grain clump size (0.25..4.0)
+    var grainChroma: Float = 0.26  // Chroma vs luma grain balance (0..1)
 
     // Display & Camcorder OSD
     var lcdGrid: Float = 0.0       // Flat panel LCD subpixel grid (0..1)
@@ -50,10 +53,13 @@ enum OpticsParamID: UInt32 {
     case dust              = 9615
     case scratches         = 9616
     case grain             = 9617
+    case grainModel        = 9618
+    case grainSize         = 9619
 
     case groupDisplay      = 9620
     case lcdGrid           = 9621
     case osdShow           = 9622
     case osdMode           = 9623
     case osdGlow           = 9624
+    case grainChroma       = 9625
 }

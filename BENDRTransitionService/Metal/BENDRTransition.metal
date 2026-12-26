@@ -8,6 +8,7 @@ struct TransitionParams {
     float abMix;
     float mixMode;
     float mixBlend;
+    float mixAlphaLaw;
     float wipeSoft;
     float wipeDetail;
     float wipeX;
@@ -164,6 +165,9 @@ kernel void bendrTransition(
         }
     }
 
-    float finalAlpha = mix(sampleA.a, sampleB.a, m);
-    outTex.write(float4(clamp(src, 0.0, 1.5), finalAlpha), gid);
+    float finalAlpha = (p.mixAlphaLaw > 0.5) ? mix(sampleA.a, sampleB.a, m) : max(sampleA.a * (1.0 - m), sampleB.a * m);
+    // Preserve FCP premultiplied-alpha invariant (rgb <= alpha) under Classic Peak alpha law
+    float linA = mix(sampleA.a, sampleB.a, m);
+    float alphaScale = (p.mixAlphaLaw > 0.5 || linA < 1e-5) ? 1.0 : (finalAlpha / linA);
+    outTex.write(float4(clamp(src, 0.0, 1.5) * alphaScale, finalAlpha), gid);
 }

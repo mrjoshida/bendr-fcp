@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// render_snapshots.swift — High-fidelity functional image verification & PNG snapshot renderer for all 14 BENDR plugins
+// render_snapshots.swift - High-fidelity functional image verification & PNG snapshot renderer for all 15 BENDR plugins
 
 import Foundation
 import Metal
@@ -31,6 +31,7 @@ try? FileManager.default.createDirectory(atPath: outputDir, withIntermediateDire
 // Load all Metal shaders
 let metalSources = [
     "Shared/Metal/BendrCommon.h",
+    "Shared/Metal/BendrGrain.h",
     "Shared/Metal/BendrBlends.metal",
     "BENDRVHSService/Metal/BENDRVHS.metal",
     "BENDRCRTService/Metal/BENDRCRT.metal",
@@ -45,7 +46,8 @@ let metalSources = [
     "BENDRSynthService/Metal/BENDRSynth.metal",
     "BENDRTransitionService/Metal/BENDRTransition.metal",
     "BENDRSpatialService/Metal/BENDRSpatial.metal",
-    "BENDROpticsService/Metal/BENDROptics.metal"
+    "BENDROpticsService/Metal/BENDROptics.metal",
+    "BENDRGradeService/Metal/BENDRGrade.metal"
 ]
 
 var combinedSource = "#include <metal_stdlib>\nusing namespace metal;\n"
@@ -55,8 +57,10 @@ for relPath in metalSources {
         let cleaned = str.replacingOccurrences(of: "#include <metal_stdlib>", with: "")
                          .replacingOccurrences(of: "using namespace metal;", with: "")
                          .replacingOccurrences(of: "#include \"../../Shared/Metal/BendrCommon.h\"", with: "")
+                         .replacingOccurrences(of: "#include \"../../Shared/Metal/BendrGrain.h\"", with: "")
                          .replacingOccurrences(of: "#include \"../../Shared/Metal/BendrBlends.metal\"", with: "")
                          .replacingOccurrences(of: "#include \"BendrCommon.h\"", with: "")
+                         .replacingOccurrences(of: "#include \"BendrGrain.h\"", with: "")
         combinedSource += "\n// --- \(relPath) ---\n" + cleaned
     }
 }
@@ -289,6 +293,10 @@ struct CRTParams {
     var osdGlow: Float = 0.0
     var probe: Float = 0.0
     var rows: Float = 1080.0
+    var grainModel: Float = 1.0
+    var grainSize: Float = 1.0
+    var grainChroma: Float = 0.35
+    var frameGuard: Float = 0.0
 }
 
 struct FeedbackParams {
@@ -577,6 +585,7 @@ struct TransitionParams {
     var abMix: Float = 0.5         // 50% midpoint wipe
     var mixMode: Float = 10.0      // 10: Clock Wipe
     var mixBlend: Float = 0.0      // 0: Normal
+    var mixAlphaLaw: Float = 1.0   // 1: Linear Alpha
     var wipeSoft: Float = 0.03
     var wipeDetail: Float = 0.3
     var wipeX: Float = 0.0
@@ -607,6 +616,7 @@ struct SpatialParams {
     var flipMode: Float = 0.0
     var mirrorMode: Float = 0.0
     var multiN: Float = 1.0
+    var edgeMode: Float = 0.0
     var kaleido: Float = 1.0 // 6-fold kaleidoscope
     var kaleidoN: Float = 6.0
     var kaleidoRot: Float = 0.15
@@ -638,11 +648,50 @@ struct OpticsParams {
     var dust: Float = 0.3
     var scratches: Float = 0.4
     var grain: Float = 0.25
+    var grainModel: Float = 1.0
+    var grainSize: Float = 1.15
+    var grainChroma: Float = 0.35
     var lcdGrid: Float = 0.0
     var osdShow: Float = 1.0 // Camcorder HUD
     var osdMode: Float = 0.0
     var osdGlow: Float = 0.7
     var time: Float = 14.8
+    var res: SIMD2<Float> = SIMD2<Float>(1920.0, 1080.0)
+}
+
+struct GradeParams {
+    var gradeMix: Float = 1.0
+    var gradeExposure: Float = 0.15
+    var gradeBlack: Float = 0.03
+    var gradeWhite: Float = 0.96
+    var gradeContrast: Float = 1.25
+    var gradeBright: Float = 0.02
+    var gradeGamma: Float = 0.95
+    var gradeSat: Float = 1.15
+    var gradeVib: Float = 0.3
+    var gradeHue: Float = 0.04
+    var gradeCycle: Float = 0.0
+    var gradeR: Float = 1.08
+    var gradeG: Float = 1.0
+    var gradeB: Float = 0.92
+    var gradeWarmth: Float = 0.25
+    var gradeTint: Float = -0.08
+    var gradeSwap: Float = 0.0
+    var gradeSwapOrder: Float = 0.0
+    var gradeIso: Float = 0.0
+    var gradeIsoCh: Float = 0.0
+    var gradeFalse: Float = 0.0
+    var gradeThresh: Float = 0.0
+    var gradeSpot: Float = 0.55
+    var gradeGradMap: Float = 0.0
+    var gradePalettePreset: Float = 6.0 // Sodium Night
+    var gradePal: Float = 0.35
+    var gradePalMethod: Float = 1.0     // Chromatic
+    var gradePalSmooth: Float = 1.0
+    var gradeRestrict: Float = 0.0
+    var gradeDither: Float = 0.0
+    var gradeDitherKind: Float = 1.0
+    var time: Float = 1.0
     var res: SIMD2<Float> = SIMD2<Float>(1920.0, 1080.0)
 }
 
@@ -755,6 +804,10 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         var p = OpticsParams()
         enc.setBytes(&p, length: MemoryLayout<OpticsParams>.stride, index: 0)
     }),
+    ("BENDR_Grade", "bendrGrade", "single", { enc in
+        var p = GradeParams()
+        enc.setBytes(&p, length: MemoryLayout<GradeParams>.stride, index: 0)
+    }),
     // Curated Presets Verification
     ("BENDR_VHS_ChewedTape", "bendrVHS", "single", { enc in
         var p = VHSParams()
@@ -849,6 +902,34 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         p.vignette = 0.4
         p.grain = 0.2
         enc.setBytes(&p, length: MemoryLayout<OpticsParams>.stride, index: 0)
+    }),
+    ("BENDR_Optics_Vision3Grain", "bendrOptics", "single", { enc in
+        var p = OpticsParams()
+        p.osdShow = 0.0
+        p.lensStreak = 0.0
+        p.lensSmudge = 0.0
+        p.lightLeak = 0.15
+        p.dust = 0.0
+        p.scratches = 0.0
+        p.lensCA = 0.18
+        p.bloom = 0.32
+        p.halation = 0.55
+        p.vignette = 0.35
+        p.grain = 0.55
+        p.grainModel = 1.0
+        p.grainSize = 1.35
+        p.grainChroma = 0.45
+        enc.setBytes(&p, length: MemoryLayout<OpticsParams>.stride, index: 0)
+    }),
+    ("BENDR_Grade_Thermal", "bendrGrade", "single", { enc in
+        var p = GradeParams()
+        p.gradePal = 0.92
+        p.gradePalMethod = 2.0 // Gradient
+        p.gradePalSmooth = 1.0
+        p.gradeDither = 0.25
+        p.gradeDitherKind = 1.0 // Bayer 4x4
+        p.gradePalettePreset = 8.0 // Thermal
+        enc.setBytes(&p, length: MemoryLayout<GradeParams>.stride, index: 0)
     })
 ]
 

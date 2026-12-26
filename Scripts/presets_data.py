@@ -935,5 +935,72 @@ PRESETS = [
         "params": {
             "lensCA": 0.9, "lensStreak": 0.3, "vignette": 0.5, "grain": 0.15
         }
+    },
+    {
+        "name": "Vision3 500T Photochemical Grain",
+        "plugin": "BENDR Optics",
+        "category": "BENDR - Optics",
+        "desc": "Organic 35mm CMY photochemical film grain with warm red halation and subtle bloom",
+        "params": {
+            "grain": 0.45, "grainModel": 1, "grainSize": 1.25, "grainChroma": 0.42,
+            "halation": 0.55, "bloom": 0.28, "bloomRad": 0.35, "vignette": 0.32
+        }
+    },
+
+    # =========================================================================
+    # 15. BENDR Grade
+    # =========================================================================
+    {
+        "name": "Sodium Night Print",
+        "plugin": "BENDR Grade",
+        "category": "BENDR - Grade",
+        "desc": "Warm tungsten streetlamp contrast with subtle Sodium Night palette chromatic grade",
+        "params": {
+            "gradeMix": 1.0, "gradeExposure": 0.1, "gradeBlack": 0.03, "gradeWhite": 0.96,
+            "gradeContrast": 1.24, "gradeGamma": 0.94, "gradeSat": 1.15, "gradeVib": 0.28,
+            "gradeWarmth": 0.25, "gradeTint": -0.06, "gradePalettePreset": 6,
+            "gradePal": 0.45, "gradePalMethod": 0, "gradePalSmooth": 1.0
+        }
+    },
+    {
+        "name": "Riso Pink Blue Zine",
+        "plugin": "BENDR Grade",
+        "category": "BENDR - Grade",
+        "desc": "Risograph two-ink pink and cobalt gradient map with ordered Bayer 4x4 dithering",
+        "params": {
+            "gradeMix": 1.0, "gradeContrast": 1.22, "gradePalettePreset": 7,
+            "gradeGradMap": 0.85, "gradeDither": 0.35, "gradeDitherKind": 1
+        }
+    },
+    {
+        "name": "Sepia Bleach Bypass",
+        "plugin": "BENDR Grade",
+        "category": "BENDR - Grade",
+        "desc": "High-contrast desaturated silver print with warm sepia palette wash",
+        "params": {
+            "gradeMix": 1.0, "gradeBlack": 0.05, "gradeContrast": 1.38, "gradeGamma": 0.9,
+            "gradeSat": 0.45, "gradeWarmth": 0.18, "gradePalettePreset": 5,
+            "gradePal": 0.55, "gradePalMethod": 4
+        }
+    },
+    {
+        "name": "Thermal Infrared Palette",
+        "plugin": "BENDR Grade",
+        "category": "BENDR - Grade",
+        "desc": "False-color thermal camera gradient palette map with subtle Bayer dithering",
+        "params": {
+            "gradeMix": 1.0, "gradePalettePreset": 8, "gradePal": 0.92,
+            "gradePalMethod": 1, "gradePalSmooth": 1.0, "gradeDither": 0.25, "gradeDitherKind": 1
+        }
+    },
+    {
+        "name": "4-Tone Green LCD Dither",
+        "plugin": "BENDR Grade",
+        "category": "BENDR - Grade",
+        "desc": "Handheld 4-tone olive LCD palette restriction with Bayer 4x4 ordered dithering",
+        "params": {
+            "gradeMix": 1.0, "gradeContrast": 1.15, "gradePalettePreset": 2,
+            "gradeRestrict": 1.0, "gradeDither": 0.65, "gradeDitherKind": 1
+        }
     }
 ]
