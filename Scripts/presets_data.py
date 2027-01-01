@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-presets_data.py - Curated preset library for the 7 core stateless BENDR Final Cut Pro plugins.
+presets_data.py - Curated preset library for the 8 core BENDR Final Cut Pro plugins (7 effects + 1 transition).
 """
 
 PRESETS = [
@@ -339,5 +339,113 @@ PRESETS = [
         "category": 'BENDR - Grade',
         "desc": 'Handheld 4-tone olive LCD palette restriction with Bayer 4x4 ordered dithering',
         "params": {'gradeMix': 1.0, 'gradeContrast': 1.15, 'gradePalettePreset': 2, 'gradeRestrict': 1.0, 'gradeDither': 0.65, 'gradeDitherKind': 1},
+    },
+    # =========================================================================
+    # 8. BENDR Transition (A/B Blends, Wipes, Luma Sweep, Melts & Dirty Mixer)
+    # =========================================================================
+    {
+        "name": 'Additive Flash Dissolve',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'High-energy additive bloom crossfade with S-curve punch easing',
+        "params": {'mixMode': 0, 'mixBlend': 1, 'blendCurve': 0, 'easeCurve': 4},
+    },
+    {
+        "name": 'Difference Phase Clash',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Midpoint difference blend inversion across outgoing and incoming clips',
+        "params": {'mixMode': 0, 'mixBlend': 3, 'blendCurve': 0, 'easeCurve': 1},
+    },
+    {
+        "name": 'Screen Bloom Dissolve',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Screen blend transition with gentle bleed melt and analog chroma lag',
+        "params": {'mixMode': 0, 'mixBlend': 5, 'meltMode': 5, 'edgeAmt': 0.45, 'edgeHold': 0.45, 'edgeChroma': 0.4, 'easeCurve': 1},
+    },
+    {
+        "name": 'Exclusion Analog Wash',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Smooth exclusion blend transition with classic analog midpoint wash',
+        "params": {'mixMode': 0, 'mixBlend': 7, 'blendCurve': 0, 'easeCurve': 1},
+    },
+    {
+        "name": 'XOR Logic Glitch',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Bitwise 8-bit XOR blend transition accented by dirty crossbar line dropouts',
+        "params": {'mixMode': 0, 'mixBlend': 18, 'mixDirt': 0.35, 'mixDirtDrop': 0.4, 'easeCurve': 0},
+    },
+    {
+        "name": 'Wrap Add Overdrive',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Modular wrap-add color rollover with bleed contour melt and chroma lag',
+        "params": {'mixMode': 0, 'mixBlend': 17, 'meltMode': 5, 'edgeAmt': 0.55, 'edgeHold': 0.55, 'edgeChroma': 0.6, 'easeCurve': 4},
+    },
+    {
+        "name": 'Luma Burn (Bright First)',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Highlights bleed through first via high-gain luma sweep and screen blend',
+        "params": {'mixMode': 0, 'mixKey': 1, 'mixKeySoft': 0.22, 'mixKeyGain': 0.65, 'mixBlend': 5, 'easeCurve': 1},
+    },
+    {
+        "name": 'Luma Shadow Pull (Dark First)',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Dark regions reveal the incoming shot first with a magenta key edge',
+        "params": {'mixMode': 0, 'mixKey': 2, 'mixKeySoft': 0.22, 'mixKeyEdge': 0.25, 'mixKeyEdgeCol': 4, 'easeCurve': 1},
+    },
+    {
+        "name": 'Liquid Seam Bleed',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Deterministic recursive 9-tap Sobel bleed melt with overlay blend and chroma lag',
+        "params": {'mixMode': 0, 'meltMode': 5, 'edgeAmt': 1.1, 'edgeHold': 0.78, 'edgeWidth': 0.55, 'edgeChroma': 0.65, 'meltSoft': 0.35, 'mixBlend': 9, 'easeCurve': 1},
+    },
+    {
+        "name": 'Wet Paint Drip Melt',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Directional recursive drip contour melt pulling bright history downward',
+        "params": {'mixMode': 0, 'meltMode': 4, 'edgeAmt': 1.0, 'edgeHold': 0.82, 'edgeWidth': 0.45, 'edgeSwirl': 0.0, 'meltSoft': 0.3, 'edgeChroma': 0.45, 'easeCurve': 1},
+    },
+    {
+        "name": 'Organic Island Meld',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Previous-frame luminance opens drifting islands with subtle zoom and hue spin',
+        "params": {'mixMode': 0, 'meltMode': 3, 'edgeAmt': 0.95, 'edgeHold': 0.8, 'edgeWidth': 0.4, 'meltZoom': 0.2, 'meltHue': 0.15, 'meltSoft': 0.3, 'easeCurve': 1},
+    },
+    {
+        "name": 'Feedback Spiral Dissolve',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Full-frame recursive swirl feedback trail with hue cycling and screen blend',
+        "params": {'mixMode': 0, 'meltMode': 1, 'edgeAmt': 0.85, 'edgeHold': 0.82, 'edgeSwirl': 0.35, 'meltZoom': 0.25, 'meltHue': 0.25, 'meltSoft': 0.35, 'mixBlend': 5, 'easeCurve': 1},
+    },
+    {
+        "name": 'Edge Smear Wipe',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Horizontal wipe whose moving seam smears and creeps via recursive feedback',
+        "params": {'mixMode': 1, 'wipeSoft': 0.08, 'meltMode': 0, 'edgeAmt': 0.9, 'edgeHold': 0.85, 'edgeWidth': 0.5, 'edgeCreep': 0.6, 'edgeChroma': 0.5, 'easeCurve': 1},
+    },
+    {
+        "name": 'Dirty Crossbar Cut',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Failing bench switcher with timebase knock, wrong-input snaps, and line dropouts',
+        "params": {'mixMode': 0, 'mixDirt': 0.85, 'mixDirtRate': 0.55, 'mixDirtKnock': 0.6, 'mixDirtCut': 0.75, 'mixDirtDrop': 0.7, 'mixDirtNoise': 0.45, 'easeCurve': 0},
+    },
+    {
+        "name": 'Clock Wipe Neon Border',
+        "plugin": 'BENDR Transition',
+        "category": 'BENDR - Transitions',
+        "desc": 'Radial clock wipe with magenta bench-mixer edge border rule',
+        "params": {'mixMode': 10, 'wipeBord': 0.55, 'wipeBordCol': 4, 'wipeSoft': 0.04, 'easeCurve': 1},
     },
 ]

@@ -23,6 +23,7 @@ let specs: [PluginSpec] = [
     PluginSpec(name: "BENDR Signal Lab", swiftPath: "BENDRSignalLabService/BENDRSignalLabParams.swift", swiftStruct: "SignalLabParams",  metalPath: "BENDRSignalLabService/Metal/BENDRSignalLab.metal", metalStruct: "SignalLabParams"),
     PluginSpec(name: "BENDR Optics",     swiftPath: "BENDROpticsService/BENDROpticsParams.swift",       swiftStruct: "OpticsParams",     metalPath: "BENDROpticsService/Metal/BENDROptics.metal",       metalStruct: "OpticsParams"),
     PluginSpec(name: "BENDR Grade",      swiftPath: "BENDRGradeService/BENDRGradeParams.swift",         swiftStruct: "GradeParams",      metalPath: "BENDRGradeService/Metal/BENDRGrade.metal",         metalStruct: "GradeParams"),
+    PluginSpec(name: "BENDR Transition", swiftPath: "BENDRTransitionService/BENDRTransitionParams.swift", swiftStruct: "TransitionParams", metalPath: "BENDRTransitionService/Metal/BENDRTransition.metal", metalStruct: "TransitionParams"),
 ]
 
 enum ScalarKind: String, Equatable {

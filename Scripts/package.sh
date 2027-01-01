@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# package.sh - Build unified BENDR.app + BENDRService.pluginkit (7 core stateless FxPlug 4 effects),
+# package.sh - Build unified BENDR.app + BENDRService.pluginkit (8 core FxPlug 4 plugins: 7 effects + 1 transition),
 # install to ~/Applications/BENDR, register with PlugInKit, and install Motion Templates.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,7 +21,7 @@ xcodegen generate
 echo ""
 
 # 2. Build Unified BENDR.app + BENDRService.pluginkit (Release)
-echo "--- 2. Building BENDR.app + BENDRService.pluginkit (7 Core Plugins, Precompiled Metallib) ---"
+echo "--- 2. Building BENDR.app + BENDRService.pluginkit (8 Core Plugins, Precompiled Metallib) ---"
 xcodebuild -project BENDREffects.xcodeproj \
            -scheme BENDRApp \
            -configuration Release \
@@ -79,12 +79,12 @@ pluginkit -m -v -i com.bendr.fxplug.service
 echo ""
 
 # 5. Generate & Install Motion Templates (and prune legacy dropped templates)
-echo "--- 5. Installing Final Cut Pro Motion Templates (7 Core Plugins) ---"
+echo "--- 5. Installing Final Cut Pro Motion Templates (8 Core Plugins) ---"
 python3 "$SCRIPT_DIR/make_templates.py"
 echo ""
 
 echo "=================================================="
 echo "🎉 BENDR UNIFIED PACKAGING COMPLETE!"
 echo "   Installed: $APP_DST"
-echo "   PlugInKit: $PLUGINKIT_DST (7 Core Stateless Effects)"
+echo "   PlugInKit: $PLUGINKIT_DST (7 Effects + 1 Native A/B Transition)"
 echo "=================================================="

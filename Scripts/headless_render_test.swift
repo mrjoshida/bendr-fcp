@@ -35,7 +35,8 @@ let metalSources = [
     "BENDRCorruptService/Metal/BENDRCorrupt.metal",
     "BENDRSignalLabService/Metal/BENDRSignalLab.metal",
     "BENDROpticsService/Metal/BENDROptics.metal",
-    "BENDRGradeService/Metal/BENDRGrade.metal"
+    "BENDRGradeService/Metal/BENDRGrade.metal",
+    "BENDRTransitionService/Metal/BENDRTransition.metal"
 ]
 
 var combinedSource = "#include <metal_stdlib>\nusing namespace metal;\n"
@@ -107,7 +108,8 @@ let kernelNames = [
     ("bendrCorrupt", "corrupt"),
     ("bendrSignalLab", "signallab"),
     ("bendrOptics", "optics"),
-    ("bendrGrade", "grade")
+    ("bendrGrade", "grade"),
+    ("bendrTransition", "transition")
 ]
 
 var passCount = 0
@@ -141,7 +143,12 @@ for (kernelName, category) in kernelNames {
             encoder.setTextures(histTextures, range: 1..<17)
             encoder.setTexture(prevTex, index: 17)
             encoder.setTexture(dstTex, index: 18)
-        } else if category == "crt" || category == "melt" || category == "flow" || category == "transition" || category == "spatial" {
+        } else if category == "transition" {
+            encoder.setTexture(srcTex, index: 0)
+            encoder.setTexture(prevTex, index: 1)
+            encoder.setTexture(srcTex, index: 2)
+            encoder.setTexture(dstTex, index: 3)
+        } else if category == "crt" || category == "melt" || category == "flow" || category == "spatial" {
             encoder.setTexture(srcTex, index: 0)
             encoder.setTexture(prevTex, index: 1)
             encoder.setTexture(dstTex, index: 2)
@@ -153,14 +160,20 @@ for (kernelName, category) in kernelNames {
         // Zero-initialized safe parameter buffer
         var dummyBuffer = [UInt8](repeating: 0, count: 512)
         
-        // Fill first 30 floats with safe small values (0.1..0.5)
+        // Fill first 30 floats with safe small values (0.1..0.5), and set res for transition kernel
         dummyBuffer.withUnsafeMutableBytes { rawPtr in
             let floatPtr = rawPtr.bindMemory(to: Float.self)
             for i in 0..<30 {
                 floatPtr[i] = 0.2
             }
-            floatPtr[0] = 1.777 // srcAspect
-            floatPtr[1] = 1.0   // hasSrc
+            if category == "transition" {
+                floatPtr[0] = 0.5
+                floatPtr[42] = Float(texWidth)
+                floatPtr[43] = Float(texHeight)
+            } else {
+                floatPtr[0] = 1.777 // srcAspect
+                floatPtr[1] = 1.0   // hasSrc
+            }
         }
         
         encoder.setBytes(&dummyBuffer, length: dummyBuffer.count, index: 0)
@@ -209,10 +222,15 @@ func runKernel(name: String, category: String, inA: MTLTexture = srcTex, inB: MT
           let enc = cb.makeComputeCommandEncoder() else { return nil }
     enc.setComputePipelineState(pipe)
     enc.setSamplerState(samplerState, index: 0)
-    if category == "crt" || category == "transition" || category == "spatial" {
+    if category == "crt" || category == "spatial" {
         enc.setTexture(inA, index: 0)
         enc.setTexture(inB, index: 1)
         enc.setTexture(dstTex, index: 2)
+    } else if category == "transition" {
+        enc.setTexture(inA, index: 0)
+        enc.setTexture(inB, index: 1)
+        enc.setTexture(inA, index: 2)
+        enc.setTexture(dstTex, index: 3)
     } else if category == "vhs" {
         enc.setTexture(inA, index: 0)
         enc.setTexture(dstTex, index: 1)
@@ -406,6 +424,297 @@ if let neutralDisp = device.makeTexture(descriptor: dispDesc) {
         }
     } else {
         print("  ❌ bendrVHS neutral execution failed")
+        failCount += 1
+    }
+}
+
+// 5. BENDR Transition: boundary passthrough, Difference blend, Luma Sweep, deterministic multi-step Bleed melt, Dirty Mixer
+struct TestTransitionParams {
+    var abMix: Float = 0.5
+    var mixMode: Float = 0.0
+    var mixBlend: Float = 0.0
+    var blendCurve: Float = 0.0
+    var mixAlphaLaw: Float = 1.0
+    var wipeSoft: Float = 0.03
+    var wipeDetail: Float = 0.3
+    var wipeX: Float = 0.0
+    var wipeY: Float = 0.0
+    var wipeInv: Float = 0.0
+    var wipeBord: Float = 0.0
+    var wipeBordCol: Float = 0.0
+    var wipeRep: Float = 1.0
+    var mixKey: Float = 0.0
+    var mixKeySrc: Float = 0.0
+    var mixKeyThresh: Float = 0.5
+    var mixKeySoft: Float = 0.2
+    var mixKeyHue: Float = 0.33
+    var mixKeyInv: Float = 0.0
+    var mixKeyGain: Float = 0.5
+    var mixKeyDens: Float = 1.0
+    var mixKeyEdge: Float = 0.0
+    var mixKeyEdgeCol: Float = 0.0
+    var mixKeyShadow: Float = 0.0
+    var meltMode: Float = 0.0
+    var edgeAmt: Float = 0.0
+    var edgeHold: Float = 0.0
+    var edgeWidth: Float = 0.35
+    var edgeCreep: Float = 0.0
+    var edgeSwirl: Float = 0.0
+    var meltZoom: Float = 0.0
+    var meltSoft: Float = 0.25
+    var edgeChroma: Float = 0.0
+    var meltHue: Float = 0.0
+    var hasPrev: Float = 0.0
+    var mixDirt: Float = 0.0
+    var mixDirtRate: Float = 0.35
+    var mixDirtKnock: Float = 0.4
+    var mixDirtCut: Float = 0.5
+    var mixDirtDrop: Float = 0.45
+    var mixDirtNoise: Float = 0.35
+    var time: Float = 1.0
+    var res: SIMD2<Float> = SIMD2<Float>(256, 256)
+}
+
+var srcBPixels = [UInt8](repeating: 0, count: texWidth * texHeight * 4)
+for y in 0..<texHeight {
+    for x in 0..<texWidth {
+        let idx = (y * texWidth + x) * 4
+        let stripe = (((x / 16) + (y / 16)) % 2 == 0)
+        srcBPixels[idx + 0] = stripe ? 240 : 20
+        srcBPixels[idx + 1] = stripe ? 30 : 220
+        srcBPixels[idx + 2] = stripe ? 180 : 40
+        srcBPixels[idx + 3] = 255
+    }
+}
+guard let srcBTex = device.makeTexture(descriptor: texDesc),
+      let pingTex = device.makeTexture(descriptor: texDesc),
+      let pongTex = device.makeTexture(descriptor: texDesc) else {
+    print("  ❌ Failed to allocate transition test textures")
+    exit(1)
+}
+srcBTex.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: srcBPixels, bytesPerRow: texWidth * 4)
+
+func runTransitionStep(inA: MTLTexture, inB: MTLTexture, prev: MTLTexture, out: MTLTexture, params: inout TestTransitionParams) -> Bool {
+    guard let fn = library.makeFunction(name: "bendrTransition"),
+          let pipe = try? device.makeComputePipelineState(function: fn),
+          let cb = commandQueue.makeCommandBuffer(),
+          let enc = cb.makeComputeCommandEncoder() else { return false }
+    enc.setComputePipelineState(pipe)
+    enc.setTexture(inA, index: 0)
+    enc.setTexture(inB, index: 1)
+    enc.setTexture(prev, index: 2)
+    enc.setTexture(out, index: 3)
+    enc.setBytes(&params, length: MemoryLayout<TestTransitionParams>.stride, index: 0)
+    let tgSize = MTLSize(width: min(pipe.maxTotalThreadsPerThreadgroup, 16), height: 16, depth: 1)
+    let tgs = MTLSize(width: (texWidth + tgSize.width - 1) / tgSize.width, height: (texHeight + tgSize.height - 1) / tgSize.height, depth: 1)
+    enc.dispatchThreadgroups(tgs, threadsPerThreadgroup: tgSize)
+    enc.endEncoding()
+    cb.commit()
+    cb.waitUntilCompleted()
+    return cb.error == nil
+}
+
+func readPixels(_ tex: MTLTexture) -> [UInt8] {
+    var out = [UInt8](repeating: 0, count: texWidth * texHeight * 4)
+    tex.getBytes(&out, bytesPerRow: texWidth * 4, from: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0)
+    return out
+}
+
+var t0 = TestTransitionParams(); t0.abMix = 0.0; t0.mixBlend = 3.0
+var t1 = TestTransitionParams(); t1.abMix = 1.0; t1.mixBlend = 3.0
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &t0) {
+    let diff = meanAbsDiff(readPixels(dstTex), srcPixels)
+    if diff < 0.01 {
+        print("  ✅ bendrTransition t=0.0 matches A (mean diff = \(String(format: "%.3f", diff)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition t=0.0 drifted from A (mean diff = \(String(format: "%.3f", diff)))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrTransition t=0.0 failed")
+    failCount += 1
+}
+
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &t1) {
+    let diff = meanAbsDiff(readPixels(dstTex), srcBPixels)
+    if diff < 0.01 {
+        print("  ✅ bendrTransition t=1.0 matches B (mean diff = \(String(format: "%.3f", diff)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition t=1.0 drifted from B (mean diff = \(String(format: "%.3f", diff)))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrTransition t=1.0 failed")
+    failCount += 1
+}
+
+var tDiff = TestTransitionParams(); tDiff.abMix = 0.5; tDiff.mixBlend = 3.0
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tDiff) {
+    let px = readPixels(dstTex)
+    let diffA = meanAbsDiff(px, srcPixels)
+    let diffB = meanAbsDiff(px, srcBPixels)
+    if diffA > 10.0 && diffB > 10.0 {
+        print("  ✅ bendrTransition Difference midpoint distinct from A & B (diffA=\(String(format: "%.1f", diffA)), diffB=\(String(format: "%.1f", diffB)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition Difference midpoint too close (diffA=\(String(format: "%.1f", diffA)), diffB=\(String(format: "%.1f", diffB)))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrTransition Difference midpoint failed")
+    failCount += 1
+}
+
+var tLuma0 = TestTransitionParams(); tLuma0.abMix = 0.0; tLuma0.mixKey = 1.0
+var tLumaHalf = TestTransitionParams(); tLumaHalf.abMix = 0.5; tLumaHalf.mixKey = 1.0
+var tLuma1 = TestTransitionParams(); tLuma1.abMix = 1.0; tLuma1.mixKey = 1.0
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tLuma0),
+   meanAbsDiff(readPixels(dstTex), srcPixels) < 0.01,
+   runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tLuma1),
+   meanAbsDiff(readPixels(dstTex), srcBPixels) < 0.01,
+   runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tLumaHalf) {
+    let px = readPixels(dstTex)
+    let diffA = meanAbsDiff(px, srcPixels)
+    let diffB = meanAbsDiff(px, srcBPixels)
+    if diffA > 5.0 && diffB > 5.0 {
+        print("  ✅ bendrTransition Luma Sweep Bright verified (diffA=\(String(format: "%.1f", diffA)), diffB=\(String(format: "%.1f", diffB)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition Luma Sweep Bright midpoint failed (diffA=\(String(format: "%.1f", diffA)), diffB=\(String(format: "%.1f", diffB)))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrTransition Luma Sweep Bright endpoints failed")
+    failCount += 1
+}
+
+// Multi-step deterministic Bleed Melt vs plain crossfade
+var plainHalf = TestTransitionParams(); plainHalf.abMix = 0.5
+_ = runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &plainHalf)
+let plainPixels = readPixels(dstTex)
+
+func runSixStepBleedMelt() -> [UInt8] {
+    let totalSteps = 6
+    for s in 0..<totalSteps {
+        var p = TestTransitionParams()
+        p.abMix = Float(s) / Float(totalSteps - 1) * 0.5
+        p.time = 1.0 + Float(s) / 24.0
+        p.meltMode = 5.0
+        p.edgeAmt = 1.1
+        p.edgeHold = 0.8
+        p.edgeWidth = 0.55
+        p.edgeChroma = 0.6
+        p.meltSoft = 0.35
+        p.hasPrev = (s == 0) ? 0.0 : 1.0
+        let prevT: MTLTexture = (s == 0) ? srcTex : ((s % 2 == 1) ? pingTex : pongTex)
+        let outT: MTLTexture = (s == totalSteps - 1) ? dstTex : ((s % 2 == 0) ? pingTex : pongTex)
+        _ = runTransitionStep(inA: srcTex, inB: srcBTex, prev: prevT, out: outT, params: &p)
+    }
+    return readPixels(dstTex)
+}
+let bleedRun1 = runSixStepBleedMelt()
+let bleedRun2 = runSixStepBleedMelt()
+let bleedVsPlain = meanAbsDiff(bleedRun1, plainPixels)
+let bleedDeterminism = meanAbsDiff(bleedRun1, bleedRun2)
+if bleedVsPlain > 5.0 && bleedDeterminism == 0.0 {
+    print("  ✅ bendrTransition 6-step Bleed Melt verified (vs plain=\(String(format: "%.2f", bleedVsPlain)), determinism diff=0.000)")
+    passCount += 1
+} else {
+    print("  ❌ bendrTransition 6-step Bleed Melt failed (vs plain=\(String(format: "%.2f", bleedVsPlain)), determinism=\(String(format: "%.3f", bleedDeterminism)))")
+    failCount += 1
+}
+
+var maxDirtDiff = 0.0
+var dirtFired = false
+for tick in 0..<12 {
+    var tDirt = TestTransitionParams()
+    tDirt.abMix = 0.5
+    tDirt.mixDirt = 0.85
+    tDirt.mixDirtRate = 0.55
+    tDirt.time = Float(tick) / (0.5 + 0.55 * 15.0) + 0.01
+    if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tDirt) {
+        let diff = meanAbsDiff(readPixels(dstTex), plainPixels)
+        if diff > maxDirtDiff { maxDirtDiff = diff }
+        if diff > 1.0 { dirtFired = true; break }
+    }
+}
+if dirtFired {
+    print("  ✅ bendrTransition Dirty Mixer verified (max vs plain=\(String(format: "%.2f", maxDirtDiff)))")
+    passCount += 1
+} else {
+    print("  ❌ bendrTransition Dirty Mixer produced insufficient delta across 12 ticks (max vs plain=\(String(format: "%.2f", maxDirtDiff)))")
+    failCount += 1
+}
+
+// 6. Premultiplied alpha invariant under Classic Peak + Additive and transparent input + overlays
+var tPeakAdd = TestTransitionParams()
+tPeakAdd.abMix = 0.5; tPeakAdd.mixBlend = 1.0; tPeakAdd.mixAlphaLaw = 0.0
+var peakOk = false
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tPeakAdd) {
+    let px = readPixels(dstTex)
+    var violations = 0
+    for i in stride(from: 0, to: px.count, by: 4) {
+        let a = px[i + 3]
+        if px[i] > a || px[i + 1] > a || px[i + 2] > a { violations += 1 }
+    }
+    peakOk = (violations == 0)
+    if peakOk {
+        print("  ✅ bendrTransition Classic Peak + Additive preserves rgb <= alpha (0 violations)")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition Classic Peak + Additive violated rgb <= alpha (\(violations) pixels)")
+        failCount += 1
+    }
+}
+
+// Transparent clips + Dirty noise + Wipe border must still satisfy rgb <= alpha
+if let clearTex = device.makeTexture(descriptor: texDesc) {
+    let zeros = [UInt8](repeating: 0, count: texWidth * texHeight * 4)
+    clearTex.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: zeros, bytesPerRow: texWidth * 4)
+    var tAlpha = TestTransitionParams()
+    tAlpha.abMix = 0.5; tAlpha.mixMode = 1.0; tAlpha.wipeBord = 0.5; tAlpha.mixDirt = 0.9; tAlpha.mixDirtNoise = 1.0; tAlpha.time = 0.1
+    if runTransitionStep(inA: clearTex, inB: clearTex, prev: clearTex, out: dstTex, params: &tAlpha) {
+        let px = readPixels(dstTex)
+        var violations = 0
+        for i in stride(from: 0, to: px.count, by: 4) {
+            let a = px[i + 3]
+            if px[i] > a || px[i + 1] > a || px[i + 2] > a { violations += 1 }
+        }
+        if violations == 0 {
+            print("  ✅ bendrTransition transparent overlays/noise preserve rgb <= alpha (0 violations)")
+            passCount += 1
+        } else {
+            print("  ❌ bendrTransition transparent overlays/noise violated rgb <= alpha (\(violations) pixels)")
+            failCount += 1
+        }
+    }
+}
+
+// 7. Slide Left + Luma Sweep Bright must keep A where B is outside slide rect (left edge x=0 at t=0.5)
+var tSlideLuma = TestTransitionParams()
+tSlideLuma.abMix = 0.5; tSlideLuma.mixMode = 13.0; tSlideLuma.mixKey = 1.0
+if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &tSlideLuma) {
+    let px = readPixels(dstTex)
+    // slideLeft at t=0.5 shifts B right: p.x = uv.x + 0.5 -> uv.x > 0.5 is outside [0, 1] -> must equal A
+    var diffRightEdge: Double = 0
+    var count = 0
+    for y in 0..<texHeight {
+        for x in (texWidth * 3 / 4)..<texWidth {
+            let idx = (y * texWidth + x) * 4
+            diffRightEdge += abs(Double(px[idx]) - Double(srcPixels[idx]))
+            diffRightEdge += abs(Double(px[idx + 1]) - Double(srcPixels[idx + 1]))
+            diffRightEdge += abs(Double(px[idx + 2]) - Double(srcPixels[idx + 2]))
+            count += 3
+        }
+    }
+    let avgDiff = diffRightEdge / Double(max(count, 1))
+    if avgDiff < 0.5 {
+        print("  ✅ bendrTransition Slide + Luma Sweep holds A outside B rect (avg diff = \(String(format: "%.3f", avgDiff)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition Slide + Luma Sweep leaked B outside rect (avg diff = \(String(format: "%.3f", avgDiff)))")
         failCount += 1
     }
 }

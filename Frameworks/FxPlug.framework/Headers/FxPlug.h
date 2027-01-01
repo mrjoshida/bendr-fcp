@@ -19,19 +19,19 @@ typedef struct FxRect {
 
 #pragma mark - FxImageTileRequest
 
-typedef NS_ENUM(NSUInteger, FxImageSource) {
-    kFxImageSource_Input = 0,
-    kFxImageSource_Parameter = 1,
-    kFxImageSource_TransitionA = 2,
-    kFxImageSource_TransitionB = 3
+typedef NS_ENUM(NSUInteger, FxImageTileRequestSource) {
+    kFxImageTileRequestSourceNone       = 0,
+    kFxImageTileRequestSourceEffectClip = 1,
+    kFxImageTileRequestSourceParameter  = 2,
+    kFxImageTileRequestSourceOutput     = 3
 };
 
 @interface FxImageTileRequest : NSObject <NSSecureCoding>
-@property (readonly) FxImageSource source;
+@property (readonly) FxImageTileRequestSource source;
 @property (readonly) CMTime requestTime;
 @property (readonly) BOOL includeLeadingFilters;
 @property (readonly) UInt32 parameterID;
-- (nullable instancetype)initWithSource:(FxImageSource)source
+- (nullable instancetype)initWithSource:(FxImageTileRequestSource)source
                                    time:(CMTime)time
                          includeFilters:(BOOL)includeFilters
                             parameterID:(UInt32)parameterID;
@@ -87,6 +87,10 @@ typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
                    defaultValue:(BOOL)defaultValue
                  parameterFlags:(UInt32)flags;
 
+- (BOOL)addImageReferenceWithName:(NSString * _Nonnull)name
+                      parameterID:(UInt32)parameterID
+                   parameterFlags:(UInt32)flags;
+
 - (BOOL)startParameterSubGroup:(NSString * _Nonnull)name
                    parameterID:(UInt32)parameterID
                 parameterFlags:(UInt32)flags;
@@ -100,6 +104,14 @@ typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
 - (BOOL)getBoolValue:(BOOL * _Nonnull)value fromParameter:(UInt32)parameterID atTime:(CMTime)time;
 @end
 
+#pragma mark - FxTimingAPI_v4
+
+@protocol FxTimingAPI_v4 <NSObject>
+- (void)startTimeForEffect:(CMTime * _Nonnull)startTime;
+- (void)durationTimeForEffect:(CMTime * _Nonnull)duration;
+- (void)frameDuration:(CMTime * _Nonnull)frameDuration;
+@end
+
 #pragma mark - FxImageTile
 
 @interface FxImageTile : NSObject
@@ -108,6 +120,8 @@ typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
 @property (readonly) FxRect imagePixelBounds;
 @property (readonly) IOSurfaceRef _Nullable ioSurface;
 @property (readonly) NSUInteger imageOrigin;
+@property (readonly) FxImageTileRequestSource imageSource;
+@property (readonly) UInt32 parameterID;
 - (nullable id<MTLTexture>)metalTextureForDevice:(id<MTLDevice> _Nonnull)device NS_SWIFT_NAME(metalTexture(for:));
 @end
 
