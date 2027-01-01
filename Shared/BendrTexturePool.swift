@@ -48,10 +48,15 @@ final class BendrTexturePool {
                        format: .rgba16Float, usage: [.shaderRead, .shaderWrite, .renderTarget])
     }
 
-    /// Return a texture to the pool for reuse.
+    private static let maxPooledTextures = 6
+
+    /// Return a texture to the pool for reuse, dropping the oldest if at capacity.
     func release(_ texture: MTLTexture) {
         lock.lock()
         defer { lock.unlock() }
+        if available.count >= Self.maxPooledTextures {
+            available.removeFirst()
+        }
         available.append(texture)
     }
 

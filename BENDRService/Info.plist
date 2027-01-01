@@ -181,6 +181,24 @@
 			<key>version</key>
 			<string>1.0</string>
 		</dict>
+		<dict>
+			<key>className</key>
+			<string>BENDRTransitionFilter</string>
+			<key>displayName</key>
+			<string>BENDR Transition</string>
+			<key>group</key>
+			<string>B4C2D1E0-4567-4890-ABCD-EF0123456789</string>
+			<key>infoString</key>
+			<string>Video-mixer 24-mode blend, wipe, luma sweep, recursive melt, and dirty crossbar transition</string>
+			<key>protocolNames</key>
+			<array>
+				<string>FxTileableEffect</string>
+			</array>
+			<key>uuid</key>
+			<string>F6A2B3C4-D5E6-4789-8A1B-2C3D4E5F6A75</string>
+			<key>version</key>
+			<string>1.0</string>
+		</dict>
 	</array>
 	<key>XPCService</key>
 	<dict>

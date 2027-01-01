@@ -65,11 +65,28 @@ let (_, nmAll) = runCapture("/usr/bin/nm", [binaryPath])
 let (_, stringsOut) = runCapture("/usr/bin/strings", [binaryPath])
 check("Binary uses real Apple NeedsFullBuffer property key", stringsOut.contains("NeedsFullBuffer") && !stringsOut.contains("kFxPropertyKey_NeedsFullBuffer"))
 check("Binary uses real Apple PixelTransformSupport property key", stringsOut.contains("PixelTransformSupport") && !stringsOut.contains("kFxPropertyKey_PixelTransformSupport"))
-check("Filter classes omit broken scheduleInputs implementation", !nmAll.contains("scheduleInputs"))
+
+// Verify only BENDRTransitionFilter implements scheduleInputs; the 7 single-clip filters must omit it
+let (_, nmSyms) = runCapture("/usr/bin/nm", ["-U", binaryPath])
+let singleClipFilters = [
+    "BENDRGradeFilter", "BENDROpticsFilter", "BENDRCRTFilter",
+    "BENDRVHSFilter", "BENDRColourFilter", "BENDRCorruptFilter", "BENDRSignalLabFilter"
+]
+let badSingleClipSchedule = singleClipFilters.contains { cls in
+    nmSyms.contains("\(cls)") && nmAll.split(separator: "\n").contains { line in
+        line.contains(cls) && line.contains("scheduleInputs")
+    }
+}
+check("Single-clip filter classes omit scheduleInputs", !badSingleClipSchedule)
+let transitionHasSchedule = nmAll.split(separator: "\n").contains { line in
+    line.contains("BENDRTransitionFilter") && line.contains("scheduleInputs")
+}
+check("BENDRTransitionFilter exports scheduleInputs", transitionHasSchedule)
+
 if let data = try? Data(contentsOf: plistURL),
    let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
    let plugins = plist["ProPlugPlugInList"] as? [[String: Any]] {
-    check("ProPlugPlugInList declares 7 core plugins", plugins.count == 7, "\(plugins.count) declared")
+    check("ProPlugPlugInList declares 8 core plugins", plugins.count == 8, "\(plugins.count) declared")
     for entry in plugins {
         let cls = entry["className"] as? String ?? ""
         let name = entry["displayName"] as? String ?? cls
@@ -79,12 +96,31 @@ if let data = try? Data(contentsOf: plistURL),
     check("Read BENDRService.pluginkit Info.plist", false)
 }
 
-// 4. Load shipped precompiled default.metallib directly on GPU and verify all 7 kernels
+// 3b. Verify installed BENDR Transition .motr is well-formed XML, has real Transition A/B drop zones & unpublished param 9200
+let motrPath = "\(NSHomeDirectory())/Movies/Motion Templates.localized/Transitions.localized/BENDR/BENDR Transition/BENDR Transition.motr"
+if let motrXml = try? String(contentsOfFile: motrPath, encoding: .utf8) {
+    let (xmlRc, _) = runCapture("/usr/bin/xmllint", ["--noout", motrPath])
+    let pubStart = motrXml.range(of: "<publishSettings>")?.upperBound
+    let pubEnd = motrXml.range(of: "</publishSettings>")?.lowerBound
+    let pubBlock = (pubStart != nil && pubEnd != nil && pubStart! < pubEnd!) ? String(motrXml[pubStart!..<pubEnd!]) : ""
+    let okMotr = xmlRc == 0
+        && motrXml.contains("name=\"Transition A\"")
+        && motrXml.contains("name=\"Transition B\"")
+        && motrXml.contains("id=\"9200\"")
+        && !pubBlock.contains("channel=\"./9200\"")
+        && motrXml.contains("name=\"Drop Zone Type\" id=\"321\"")
+        && motrXml.contains("value=\"2\"")
+    check("Installed BENDR Transition .motr valid XML with Transition A/B & unpublished param 9200", okMotr)
+} else {
+    check("Installed BENDR Transition .motr exists", false, motrPath)
+}
+
+// 4. Load shipped precompiled default.metallib directly on GPU and verify all 8 kernels
 guard let device = MTLCreateSystemDefaultDevice() else {
     check("Metal GPU device available", false)
     exit(1)
 }
-let expectedKernels = ["bendrGrade", "bendrOptics", "bendrCRT", "bendrVHS", "bendrColour", "bendrCorrupt", "bendrSignalLab"]
+let expectedKernels = ["bendrGrade", "bendrOptics", "bendrCRT", "bendrVHS", "bendrColour", "bendrCorrupt", "bendrSignalLab", "bendrTransition"]
 do {
     let lib = try device.makeLibrary(URL: URL(fileURLWithPath: metallibPath))
     check("Shipped default.metallib loaded on \(device.name)", true)

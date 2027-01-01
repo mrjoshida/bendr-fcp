@@ -60,6 +60,7 @@ targets:
       - path: BENDRColourService
       - path: BENDRCorruptService
       - path: BENDRSignalLabService
+      - path: BENDRTransitionService
     settings:
       base:
         PRODUCT_NAME: BENDRService

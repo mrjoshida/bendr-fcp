@@ -33,9 +33,10 @@ inline float3 blendHardLight(float3 a, float3 b) {
 }
 
 inline float softLightChannel(float a, float b) {
+    float sa = max(a, 0.0);
     return b < 0.5
         ? a - (1.0 - 2.0 * b) * a * (1.0 - a)
-        : a + (2.0 * b - 1.0) * (sqrt(a) - a);
+        : a + (2.0 * b - 1.0) * (sqrt(sa) - a);
 }
 inline float3 blendSoftLight(float3 a, float3 b) {
     return float3(softLightChannel(a.r, b.r), softLightChannel(a.g, b.g), softLightChannel(a.b, b.b));
@@ -89,26 +90,26 @@ inline float3 blendAND(float3 a, float3 b) {
 // HSL blend modes: Hue, Saturation, Color, Luminosity
 // These operate in HSV space for simplicity (matching BENDR's implementation)
 inline float3 blendHue(float3 a, float3 b) {
-    float3 ha = rgb2hsv(a);
-    float3 hb = rgb2hsv(b);
+    float3 ha = rgb2hsv(clamp(a, 0.0, 1.0));
+    float3 hb = rgb2hsv(clamp(b, 0.0, 1.0));
     return hsv2rgb(float3(hb.x, ha.y, ha.z));
 }
 
 inline float3 blendSaturation(float3 a, float3 b) {
-    float3 ha = rgb2hsv(a);
-    float3 hb = rgb2hsv(b);
+    float3 ha = rgb2hsv(clamp(a, 0.0, 1.0));
+    float3 hb = rgb2hsv(clamp(b, 0.0, 1.0));
     return hsv2rgb(float3(ha.x, hb.y, ha.z));
 }
 
 inline float3 blendColor(float3 a, float3 b) {
-    float3 ha = rgb2hsv(a);
-    float3 hb = rgb2hsv(b);
+    float3 ha = rgb2hsv(clamp(a, 0.0, 1.0));
+    float3 hb = rgb2hsv(clamp(b, 0.0, 1.0));
     return hsv2rgb(float3(hb.x, hb.y, ha.z));
 }
 
 inline float3 blendLuminosity(float3 a, float3 b) {
-    float3 ha = rgb2hsv(a);
-    float3 hb = rgb2hsv(b);
+    float3 ha = rgb2hsv(clamp(a, 0.0, 1.0));
+    float3 hb = rgb2hsv(clamp(b, 0.0, 1.0));
     return hsv2rgb(float3(ha.x, ha.y, hb.z));
 }
 

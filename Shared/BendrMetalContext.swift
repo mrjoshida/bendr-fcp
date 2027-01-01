@@ -10,6 +10,7 @@ final class BendrMetalContext {
 
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
+    let texturePool = BendrTexturePool()
 
     private var cachedLibrary: MTLLibrary?
     private var computePipelines: [String: MTLComputePipelineState] = [:]

@@ -1,20 +1,20 @@
 #!/bin/bash
 set -e
 
-# run_suite.sh - Master automated test runner for BENDR Final Cut Pro 7-plugin suite
+# run_suite.sh - Master automated test runner for BENDR Final Cut Pro 8-plugin suite
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 echo "=================================================="
-echo "🧪 BENDR Final Cut Pro Automated Test Suite (7 Core)"
+echo "🧪 BENDR Final Cut Pro Automated Test Suite (8 Core)"
 echo "=================================================="
 echo "Target: $ROOT_DIR"
 echo ""
 
 cd "$ROOT_DIR"
 
-# Step 1: Compile & Link All 7 Metal Shaders with Apple MetalToolchain
+# Step 1: Compile & Link All 8 Metal Shaders with Apple MetalToolchain
 echo "--- 1. Apple Metal Shader Compilation & Metallib Link ---"
 bash "$SCRIPT_DIR/verify_metal.sh"
 echo ""
@@ -24,7 +24,7 @@ echo "--- 2. Parameter Struct Memory Alignment & ABI Test ---"
 swift "$SCRIPT_DIR/test_struct_alignments.swift"
 echo ""
 
-# Step 3: Run Headless GPU Compute Tests (All 7 Core Shaders + v39 Functional Checks)
+# Step 3: Run Headless GPU Compute Tests (All 8 Core Shaders + v39 Functional Checks)
 echo "--- 3. Live Metal GPU Compute & Pipeline Execution Test ---"
 swiftc -O "$SCRIPT_DIR/headless_render_test.swift" -o /tmp/bendr_headless_test
 /tmp/bendr_headless_test
@@ -44,5 +44,5 @@ python3 "$SCRIPT_DIR/make_templates.py" "$@"
 echo ""
 
 echo "=================================================="
-echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (7/7 CORE PLUGINS OK)!"
+echo "🎉 ALL BENDR AUTOMATED TESTS PASSED (8/8 CORE PLUGINS OK)!"
 echo "=================================================="

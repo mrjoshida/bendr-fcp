@@ -39,7 +39,8 @@ let metalSources = [
     "BENDRCorruptService/Metal/BENDRCorrupt.metal",
     "BENDRSignalLabService/Metal/BENDRSignalLab.metal",
     "BENDROpticsService/Metal/BENDROptics.metal",
-    "BENDRGradeService/Metal/BENDRGrade.metal"
+    "BENDRGradeService/Metal/BENDRGrade.metal",
+    "BENDRTransitionService/Metal/BENDRTransition.metal"
 ]
 
 var combinedSource = "#include <metal_stdlib>\nusing namespace metal;\n"
@@ -574,19 +575,21 @@ struct SynthParams {
 }
 
 struct TransitionParams {
-    var abMix: Float = 0.5         // 50% midpoint wipe
+    var abMix: Float = 0.5
     var mixMode: Float = 10.0      // 10: Clock Wipe
-    var mixBlend: Float = 0.0      // 0: Normal
-    var mixAlphaLaw: Float = 1.0   // 1: Linear Alpha
-    var wipeSoft: Float = 0.03
+    var mixBlend: Float = 0.0
+    var blendCurve: Float = 0.0
+    var mixAlphaLaw: Float = 1.0
+    var wipeSoft: Float = 0.04
     var wipeDetail: Float = 0.3
     var wipeX: Float = 0.0
     var wipeY: Float = 0.0
     var wipeInv: Float = 0.0
-    var wipeBord: Float = 0.75     // Highlighted border line
-    var wipeBordCol: Float = 0.5   // Magenta border
+    var wipeBord: Float = 0.55
+    var wipeBordCol: Float = 4.0 / 7.0 // Magenta border
     var wipeRep: Float = 1.0
     var mixKey: Float = 0.0
+    var mixKeySrc: Float = 0.0
     var mixKeyThresh: Float = 0.5
     var mixKeySoft: Float = 0.2
     var mixKeyHue: Float = 0.33
@@ -596,6 +599,23 @@ struct TransitionParams {
     var mixKeyEdge: Float = 0.0
     var mixKeyEdgeCol: Float = 0.0
     var mixKeyShadow: Float = 0.0
+    var meltMode: Float = 0.0
+    var edgeAmt: Float = 0.0
+    var edgeHold: Float = 0.0
+    var edgeWidth: Float = 0.35
+    var edgeCreep: Float = 0.0
+    var edgeSwirl: Float = 0.0
+    var meltZoom: Float = 0.0
+    var meltSoft: Float = 0.25
+    var edgeChroma: Float = 0.0
+    var meltHue: Float = 0.0
+    var hasPrev: Float = 0.0
+    var mixDirt: Float = 0.0
+    var mixDirtRate: Float = 0.35
+    var mixDirtKnock: Float = 0.4
+    var mixDirtCut: Float = 0.5
+    var mixDirtDrop: Float = 0.45
+    var mixDirtNoise: Float = 0.35
     var time: Float = 1.0
     var res: SIMD2<Float> = SIMD2<Float>(1920.0, 1080.0)
 }
@@ -837,6 +857,22 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         p.gradeDitherKind = 1.0 // Bayer 4x4
         p.gradePalettePreset = 8.0 // Thermal
         enc.setBytes(&p, length: MemoryLayout<GradeParams>.stride, index: 0)
+    }),
+    ("BENDR_Transition_ClockWipe", "bendrTransition", "transition", { enc in
+        var p = TransitionParams()
+        enc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
+    }),
+    ("BENDR_Transition_BleedMelt", "bendrTransition", "transition_bleed", { enc in
+        var p = TransitionParams()
+        p.mixMode = 0.0
+        p.mixBlend = 9.0 // Overlay
+        p.meltMode = 5.0 // Bleed
+        p.edgeAmt = 1.1
+        p.edgeHold = 0.78
+        p.edgeWidth = 0.55
+        p.edgeChroma = 0.65
+        p.meltSoft = 0.35
+        enc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
     })
 ]
 
@@ -880,10 +916,71 @@ for r in runners {
             encoder.setTexture(srcTex, index: 2)
             encoder.setTexture(dstTex, index: 3)
         } else if r.category == "transition" {
-            // Source A = Color Bars, Source B = Checkerboard
+            // Source A = Color Bars, Source B = Checkerboard, Prev = Source A (hasPrev=0)
             encoder.setTexture(srcTex, index: 0)
             encoder.setTexture(prevTex, index: 1)
-            encoder.setTexture(dstTex, index: 2)
+            encoder.setTexture(srcTex, index: 2)
+            encoder.setTexture(dstTex, index: 3)
+        } else if r.category == "transition_bleed" {
+            // Multi-step 6-frame RGBA16F ping-pong unroll matching production renderer
+            let f16Desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
+            f16Desc.usage = [.shaderRead, .shaderWrite]
+            guard let pingTex = device.makeTexture(descriptor: f16Desc),
+                  let pongTex = device.makeTexture(descriptor: f16Desc) else {
+                encoder.endEncoding()
+                print("❌ FAILED TO ALLOCATE PING-PONG")
+                failCount += 1
+                continue
+            }
+            let tgSize = MTLSize(width: min(pipeline.maxTotalThreadsPerThreadgroup, 16), height: 16, depth: 1)
+            let tgs = MTLSize(width: (width + tgSize.width - 1) / tgSize.width, height: (height + tgSize.height - 1) / tgSize.height, depth: 1)
+            encoder.endEncoding()
+            let totalSteps = 6
+            for s in 0..<totalSteps {
+                guard let stepEnc = commandBuffer.makeComputeCommandEncoder() else { break }
+                var p = TransitionParams()
+                p.abMix = Float(s) / Float(totalSteps - 1) * 0.5
+                p.time = 1.0 + Float(s) / 24.0
+                p.mixMode = 0.0
+                p.mixBlend = 9.0
+                p.meltMode = 5.0
+                p.edgeAmt = 1.1
+                p.edgeHold = 0.78
+                p.edgeWidth = 0.55
+                p.edgeChroma = 0.65
+                p.meltSoft = 0.35
+                p.hasPrev = (s == 0) ? 0.0 : 1.0
+                let prevT: MTLTexture = (s == 0) ? srcTex : ((s % 2 == 1) ? pingTex : pongTex)
+                let outT: MTLTexture = (s == totalSteps - 1) ? dstTex : ((s % 2 == 0) ? pingTex : pongTex)
+                stepEnc.setComputePipelineState(pipeline)
+                stepEnc.setTexture(srcTex, index: 0)
+                stepEnc.setTexture(prevTex, index: 1)
+                stepEnc.setTexture(prevT, index: 2)
+                stepEnc.setTexture(outT, index: 3)
+                stepEnc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
+                stepEnc.dispatchThreadgroups(tgs, threadsPerThreadgroup: tgSize)
+                stepEnc.endEncoding()
+            }
+            commandBuffer.commit()
+            commandBuffer.waitUntilCompleted()
+            if let err = commandBuffer.error {
+                print("❌ GPU TRAP: \(err.localizedDescription)")
+                failCount += 1
+                continue
+            }
+            let pngPath = "\(outputDir)/\(r.name).png"
+            let saved = savePNG(texture: dstTex, path: pngPath)
+            var readPixels = [UInt8](repeating: 0, count: width * height * 4)
+            dstTex.getBytes(&readPixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            let (ok, desc) = analyzePixels(name: r.name, px: readPixels, srcPx: srcPixels)
+            if ok && saved {
+                print("✅ PASSED (\(desc))")
+                passCount += 1
+            } else {
+                print("❌ \(desc)")
+                failCount += 1
+            }
+            continue
         } else if r.category == "melt" {
             encoder.setTexture(srcTex, index: 0)
             encoder.setTexture(srcTex, index: 1)
