@@ -601,7 +601,7 @@ struct TransitionParams {
     var mixKeyShadow: Float = 0.0
     var meltMode: Float = 0.0
     var edgeAmt: Float = 0.0
-    var edgeHold: Float = 0.0
+    var edgeHold: Float = 0.6
     var edgeWidth: Float = 0.35
     var edgeCreep: Float = 0.0
     var edgeSwirl: Float = 0.0
@@ -616,6 +616,10 @@ struct TransitionParams {
     var mixDirtCut: Float = 0.5
     var mixDirtDrop: Float = 0.45
     var mixDirtNoise: Float = 0.35
+    var flipYDst: Float = 1.0
+    var flipYA: Float = 1.0
+    var flipYB: Float = 1.0
+    var flipYPrev: Float = 1.0
     var time: Float = 1.0
     var res: SIMD2<Float> = SIMD2<Float>(1920.0, 1080.0)
 }
@@ -862,18 +866,8 @@ let runners: [(name: String, kernel: String, category: String, execute: (MTLComp
         var p = TransitionParams()
         enc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
     }),
-    ("BENDR_Transition_BleedMelt", "bendrTransition", "transition_bleed", { enc in
-        var p = TransitionParams()
-        p.mixMode = 0.0
-        p.mixBlend = 9.0 // Overlay
-        p.meltMode = 5.0 // Bleed
-        p.edgeAmt = 1.1
-        p.edgeHold = 0.78
-        p.edgeWidth = 0.55
-        p.edgeChroma = 0.65
-        p.meltSoft = 0.35
-        enc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
-    })
+    ("BENDR_Transition_BleedMelt", "bendrTransition", "transition_bleed", { _ in }),
+    ("BENDR_Transition_DripMelt", "bendrTransition", "transition_drip", { _ in })
 ]
 
 var passCount = 0
@@ -973,6 +967,82 @@ for r in runners {
             var readPixels = [UInt8](repeating: 0, count: width * height * 4)
             dstTex.getBytes(&readPixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
             let (ok, desc) = analyzePixels(name: r.name, px: readPixels, srcPx: srcPixels)
+            if ok && saved {
+                print("✅ PASSED (\(desc))")
+                passCount += 1
+            } else {
+                print("❌ \(desc)")
+                failCount += 1
+            }
+            continue
+        } else if r.category == "transition_drip" {
+            // 6-frame top-bright -> checkerboard downward DRIP melt proof (flipY=1.0 top-left FCP convention)
+            let f16Desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: width, height: height, mipmapped: false)
+            f16Desc.usage = [.shaderRead, .shaderWrite]
+            let bgraDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            bgraDesc.usage = [.shaderRead]
+            guard let pingTex = device.makeTexture(descriptor: f16Desc),
+                  let pongTex = device.makeTexture(descriptor: f16Desc),
+                  let topBrightTex = device.makeTexture(descriptor: bgraDesc) else {
+                encoder.endEncoding()
+                print("❌ FAILED TO ALLOCATE DRIP TEXTURES")
+                failCount += 1
+                continue
+            }
+            var tbPixels = [UInt8](repeating: 0, count: width * height * 4)
+            for y in 0..<height {
+                let bright = y < height / 4
+                for x in 0..<width {
+                    let i = (y * width + x) * 4
+                    tbPixels[i + 0] = bright ? 245 : 24
+                    tbPixels[i + 1] = bright ? 245 : 18
+                    tbPixels[i + 2] = bright ? 250 : 12
+                    tbPixels[i + 3] = 255
+                }
+            }
+            topBrightTex.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0, withBytes: tbPixels, bytesPerRow: width * 4)
+            let tgSize = MTLSize(width: min(pipeline.maxTotalThreadsPerThreadgroup, 16), height: 16, depth: 1)
+            let tgs = MTLSize(width: (width + tgSize.width - 1) / tgSize.width, height: (height + tgSize.height - 1) / tgSize.height, depth: 1)
+            encoder.endEncoding()
+            let totalSteps = 6
+            for s in 0..<totalSteps {
+                guard let stepEnc = commandBuffer.makeComputeCommandEncoder() else { break }
+                var p = TransitionParams()
+                p.abMix = Float(s + 1) / Float(totalSteps + 1) * 0.7
+                p.time = Float(s) / 24.0
+                p.mixMode = 0.0
+                p.wipeBord = 0.0
+                p.meltMode = 4.0 // DRIP
+                p.edgeAmt = 1.2
+                p.edgeHold = 0.85
+                p.edgeWidth = 0.5
+                p.edgeSwirl = 0.0
+                p.edgeChroma = 0.45
+                p.meltSoft = 0.3
+                p.hasPrev = (s == 0) ? 0.0 : 1.0
+                let prevT: MTLTexture = (s == 0) ? topBrightTex : ((s % 2 == 1) ? pingTex : pongTex)
+                let outT: MTLTexture = (s == totalSteps - 1) ? dstTex : ((s % 2 == 0) ? pingTex : pongTex)
+                stepEnc.setComputePipelineState(pipeline)
+                stepEnc.setTexture(topBrightTex, index: 0)
+                stepEnc.setTexture(prevTex, index: 1)
+                stepEnc.setTexture(prevT, index: 2)
+                stepEnc.setTexture(outT, index: 3)
+                stepEnc.setBytes(&p, length: MemoryLayout<TransitionParams>.stride, index: 0)
+                stepEnc.dispatchThreadgroups(tgs, threadsPerThreadgroup: tgSize)
+                stepEnc.endEncoding()
+            }
+            commandBuffer.commit()
+            commandBuffer.waitUntilCompleted()
+            if let err = commandBuffer.error {
+                print("❌ GPU TRAP: \(err.localizedDescription)")
+                failCount += 1
+                continue
+            }
+            let pngPath = "\(outputDir)/\(r.name).png"
+            let saved = savePNG(texture: dstTex, path: pngPath)
+            var readPixels = [UInt8](repeating: 0, count: width * height * 4)
+            dstTex.getBytes(&readPixels, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+            let (ok, desc) = analyzePixels(name: r.name, px: readPixels, srcPx: tbPixels)
             if ok && saved {
                 print("✅ PASSED (\(desc))")
                 passCount += 1

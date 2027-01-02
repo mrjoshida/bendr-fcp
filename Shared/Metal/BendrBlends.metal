@@ -1,6 +1,9 @@
 // BendrBlends.metal — All 24 BENDR blend modes ported to Metal
 // Shared by all plugins that need compositing (mixer, feedback, layers)
 
+#ifndef BendrBlends_metal
+#define BendrBlends_metal
+
 #include <metal_stdlib>
 #include "BendrCommon.h"
 using namespace metal;
@@ -12,11 +15,11 @@ inline float3 blendDissolve(float3 a, float3 b)     { return b; }
 inline float3 blendAdditive(float3 a, float3 b)     { return a + b; }
 inline float3 blendNonAdditive(float3 a, float3 b)  { return max(a, b); }
 inline float3 blendDifference(float3 a, float3 b)   { return abs(a - b); }
-inline float3 blendMultiply(float3 a, float3 b)     { return a * b; }
+inline float3 blendMultiply(float3 a, float3 b)     { return a * b * 1.6; }
 inline float3 blendScreen(float3 a, float3 b)       { return 1.0 - (1.0 - a) * (1.0 - b); }
 inline float3 blendDarken(float3 a, float3 b)       { return min(a, b); }
 inline float3 blendExclusion(float3 a, float3 b)    { return a + b - 2.0 * a * b; }
-inline float3 blendSubtract(float3 a, float3 b)     { return max(a - b, 0.0); }
+inline float3 blendSubtract(float3 a, float3 b)     { return a - b; }
 
 inline float overlayChannel(float a, float b) {
     return a < 0.5 ? 2.0 * a * b : 1.0 - 2.0 * (1.0 - a) * (1.0 - b);
@@ -43,11 +46,9 @@ inline float3 blendSoftLight(float3 a, float3 b) {
 }
 
 inline float vividLightChannel(float a, float b) {
-    if (b < 0.001) return 0.0;
-    if (b > 0.999) return 1.0;
     return b < 0.5
-        ? 1.0 - clamp((1.0 - a) / (2.0 * b), 0.0, 1.0)
-        : clamp(a / (2.0 * (1.0 - b)), 0.0, 1.0);
+        ? clamp(1.0 - (1.0 - a) / max(2.0 * b, 0.001), 0.0, 1.6)
+        : clamp(a / max(1.0 - 2.0 * (b - 0.5), 0.001), 0.0, 1.6);
 }
 inline float3 blendVividLight(float3 a, float3 b) {
     return float3(vividLightChannel(a.r, b.r), vividLightChannel(a.g, b.g), vividLightChannel(a.b, b.b));
@@ -61,16 +62,16 @@ inline float3 blendPinLight(float3 a, float3 b) {
 }
 
 inline float3 blendColorDodge(float3 a, float3 b) {
-    return clamp(a / max(1.0 - b, 0.001), 0.0, 1.0);
+    return clamp(a / max(1.0 - b, 0.004), 0.0, 1.6);
 }
 inline float3 blendColorBurn(float3 a, float3 b) {
-    return 1.0 - clamp((1.0 - a) / max(b, 0.001), 0.0, 1.0);
+    return 1.0 - clamp((1.0 - a) / max(b, 0.004), 0.0, 1.6);
 }
 inline float3 blendDivide(float3 a, float3 b) {
-    return clamp(a / max(b, 0.001), 0.0, 1.0);
+    return clamp(a / max(b, 0.004), 0.0, 1.6);
 }
 inline float3 blendWrapAdd(float3 a, float3 b) {
-    return fract(a + b);
+    return fract(a + b * 1.5);
 }
 
 // Bitwise XOR: quantize to 8-bit, XOR, normalize
@@ -160,3 +161,5 @@ inline float3 feedbackBlend(float3 src, float3 fb, float amount, int mode) {
     }
     return mix(src, blended, amount);
 }
+
+#endif /* BendrBlends_metal */

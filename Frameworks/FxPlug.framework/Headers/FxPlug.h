@@ -42,11 +42,29 @@ typedef NS_ENUM(NSUInteger, FxImageTileRequestSource) {
 static NSString * const _Nonnull kFxPropertyKey_MayRemapTime = @"MayRemapTime";
 static NSString * const _Nonnull kFxPropertyKey_PixelTransformSupport = @"PixelTransformSupport";
 static NSString * const _Nonnull kFxPropertyKey_NeedsFullBuffer = @"NeedsFullBuffer";
+static NSString * const _Nonnull kFxPropertyKey_VariesWhenParamsAreStatic = @"VariesWhenParamsAreStatic";
+static NSString * const _Nonnull kFxPropertyKey_DesiredProcessingColorInfo = @"DesiredProcessingColorInfo";
 
 typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
-    kFxPixelTransform_Full = 0,
-    kFxPixelTransform_ScaleTranslate = 1,
-    kFxPixelTransform_NotSupported = 2
+    kFxPixelTransform_Scale = 1,
+    kFxPixelTransform_ScaleTranslate = 3,
+    kFxPixelTransform_Full = 6
+};
+
+typedef NS_ENUM(NSUInteger, FxImageOrigin) {
+    kFxImageOrigin_BOTTOM_LEFT = 0,
+    kFxImageOrigin_TOP_LEFT = 2
+};
+
+typedef NS_ENUM(NSUInteger, FxImageColorInfo) {
+    kFxImageColorInfo_RGB_LINEAR = 0,
+    kFxImageColorInfo_RGB_GAMMA_VIDEO = 2
+};
+
+typedef NS_OPTIONS(UInt32, FxParameterFlags) {
+    kFxParameterFlag_DEFAULT = 0,
+    kFxParameterFlag_NOT_ANIMATABLE = 1 << 0,
+    kFxParameterFlag_HIDDEN = 1 << 1
 };
 
 #pragma mark - Protocols for Parameter APIs
@@ -119,9 +137,13 @@ typedef NS_ENUM(NSUInteger, FxPixelTransformSupport) {
 @property (readonly) FxRect tilePixelBounds;
 @property (readonly) FxRect imagePixelBounds;
 @property (readonly) IOSurfaceRef _Nullable ioSurface;
-@property (readonly) NSUInteger imageOrigin;
+@property (readonly) FxImageOrigin imageOrigin;
 @property (readonly) FxImageTileRequestSource imageSource;
 @property (readonly) UInt32 parameterID;
+@property (readonly) CMTime mediaTime;
+@property (readonly, nullable) NSError *requestError;
+@property (readonly) double scaleX;
+@property (readonly) double scaleY;
 - (nullable id<MTLTexture>)metalTextureForDevice:(id<MTLDevice> _Nonnull)device NS_SWIFT_NAME(metalTexture(for:));
 @end
 

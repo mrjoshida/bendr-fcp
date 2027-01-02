@@ -18,7 +18,7 @@ public class BENDRColourFilter: NSObject, FxTileableEffect {
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
             kFxPropertyKey_MayRemapTime: false,
-            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.scale.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }

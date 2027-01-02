@@ -56,10 +56,26 @@ struct TransitionParams {
     float mixDirtDrop;
     float mixDirtNoise;
 
-    // Time (1 float -> 42 floats = 168 bytes) + resolution (offset 168 -> total 176 bytes)
+    // Origin orientation flags (4 floats: 1.0 = top-left FCP, 0.0 = bottom-left Motion)
+    float flipYDst;
+    float flipYA;
+    float flipYB;
+    float flipYPrev;
+
+    // Time (1 float -> 46 floats = 184 bytes) + resolution (offset 184 -> total 192 bytes)
     float time;
     float2 res;
 };
+
+// Map canonical bottom-left UV into texture coordinate space according to tile imageOrigin
+inline float2 toTexUV(float2 cuv, float flipY) {
+    float2 u = clamp(cuv, 0.0, 1.0);
+    return float2(u.x, (flipY > 0.5) ? (1.0 - u.y) : u.y);
+}
+
+inline float3 unpremul(float4 c) {
+    return (c.a > 1e-5) ? (c.rgb / c.a) : float3(0.0);
+}
 
 // Eight classic bench-mixer back/border colors: white, yellow, cyan, green, magenta, red, blue, black
 inline float3 backCol(float i) {
@@ -89,14 +105,14 @@ inline float wipeField(float2 uv, float mode, float outA, float repIn, float wx,
     if (mode < 5.5) return length(c * float2(outA, 1.0)) / max(length(far * float2(outA, 1.0)), 0.0001);  // Circle wipe
     if (mode < 6.5) return abs(c.x) / far.x;                                                              // Horizontal split
     if (mode < 7.5) return abs(c.y) / far.y;                                                              // Vertical split
-    if (mode < 8.5) return fract(tu.x * n);                                                               // Venetian blinds H
-    if (mode < 9.5) return fract(tu.y * n);                                                               // Venetian blinds V
+    if (mode < 8.5) return fract(tu.x * n);                                                               // Venetian blinds V
+    if (mode < 9.5) return fract(tu.y * n);                                                               // Venetian blinds H
     if (mode < 10.5) {
         float a = ((abs(c.x) + abs(c.y)) > 1e-6 ? atan2(c.y, c.x) : 0.0) / (2.0 * PI) + 0.5;
         return fract(a);                                                                                  // Clock wipe
     }
-    if (mode < 11.5) return fract((tu.x + tu.y) * n * 0.5);                                               // Checker wipe
-    return h21(floor(tu * float2(n * 2.0, n)));                                                           // Noise wipe
+    if (mode < 11.5) return fract((tu.x + tu.y) * n * 0.5);                                               // Diagonal bars
+    return h21(floor(tu * float2(n * 2.0, n)));                                                           // Blocks / Noise wipe
 }
 
 inline float2 slideUV(float2 uv, float dir, float t, thread float &inside) {
@@ -120,6 +136,7 @@ inline float2 stretchUV(float2 uv, float dir, float t, thread float &inside) {
     return p;
 }
 
+// mixKey indices: 0=Off, 1=Luma White, 2=Luma Black, 3=Chroma, 4=Luma Sweep Bright, 5=Luma Sweep Dark
 inline float evalKeyMatte(
     texture2d<float, access::sample> texA,
     texture2d<float, access::sample> texB,
@@ -131,24 +148,25 @@ inline float evalKeyMatte(
     float hasWipe,
     float t
 ) {
-    float3 ks = (p.mixKeySrc > 0.5)
-        ? texA.sample(smp, clamp(pA, 0.0, 1.0)).rgb
-        : texB.sample(smp, clamp(pB, 0.0, 1.0)).rgb;
+    float4 ks4 = (p.mixKeySrc > 0.5)
+        ? texA.sample(smp, toTexUV(pA, p.flipYA))
+        : texB.sample(smp, toTexUV(pB, p.flipYB));
+    float3 ks = unpremul(ks4);
 
     float k = 0.0;
-    if (p.mixKey < 2.5) {
-        // Luma Sweep (1 = bright first, 2 = dark first): clamp HDR luma so sweep completes cleanly at 1.0
+    if (p.mixKey > 3.5) {
+        // Luma Sweep (4 = bright first, 5 = dark first): clamp HDR luma so sweep completes cleanly at 1.0
         float lum = clamp(luma(clamp(ks, 0.0, 1.0)), 0.0, 1.0);
-        float v = (p.mixKey < 1.5) ? (1.0 - lum) : lum;
+        float v = (p.mixKey < 4.5) ? (1.0 - lum) : lum;
         if (p.mixKeyInv > 0.5) v = 1.0 - v;
         if (hasWipe > 0.5) v = mix(wipeD, v, 0.5);
         float sw = max(p.mixKeySoft * 0.45, 0.015);
         float sweepT = t * (1.0 + 2.0 * sw) - sw;
         k = clamp((sweepT - v) / sw + 0.5, 0.0, 1.0);
     } else {
-        // Fixed matte keyers: 3 = Luma White, 4 = Luma Black, 5 = Chroma Key
-        float isChroma = (p.mixKey > 4.5) ? 1.0 : 0.0;
-        float invFlag = (p.mixKey < 3.5) ? (1.0 - p.mixKeyInv) : p.mixKeyInv;
+        // Fixed matte keyers (BENDR v40 parity): 1 = Luma White, 2 = Luma Black, 3 = Chroma Key
+        float isChroma = (p.mixKey > 2.5) ? 1.0 : 0.0;
+        float invFlag = (p.mixKey < 1.5) ? (1.0 - p.mixKeyInv) : p.mixKeyInv;
         k = keyOf(ks, isChroma, p.mixKeyHue, p.mixKeyThresh, p.mixKeySoft, invFlag);
     }
 
@@ -156,6 +174,33 @@ inline float evalKeyMatte(
     float gainExp = mix(3.2, 0.3, clamp(p.mixKeyGain, 0.0, 1.0));
     k = (kc > 0.0) ? pow(kc, gainExp) : 0.0;
     return k * clamp(p.mixKeyDens, 0.0, 1.0);
+}
+
+// Evaluates key matte at an offset canonical UV including Slide/Stretch bounds and wipe field
+inline float evalOffsetKeyMatte(
+    texture2d<float, access::sample> texA,
+    texture2d<float, access::sample> texB,
+    sampler smp,
+    float2 uvOff,
+    float mm,
+    float t,
+    float outA,
+    constant TransitionParams &p
+) {
+    float insOff = 1.0;
+    float2 buvOff = uvOff;
+    float wipeDOff = 0.0;
+    float hasWipeOff = 0.0;
+    if (mm > 0.5 && mm < 12.5) {
+        hasWipeOff = 1.0;
+        wipeDOff = wipeField(uvOff, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail);
+        if (p.wipeInv > 0.5) wipeDOff = 1.0 - wipeDOff;
+    } else if (mm > 12.5 && mm < 16.5) {
+        buvOff = slideUV(uvOff, mm - 13.0, t, insOff);
+    } else if (mm > 16.5 && mm < 20.5) {
+        buvOff = stretchUV(uvOff, mm - 17.0, t, insOff);
+    }
+    return evalKeyMatte(texA, texB, smp, uvOff, buvOff, p, wipeDOff, hasWipeOff, t) * insOff;
 }
 
 inline float matteAt(
@@ -188,14 +233,16 @@ inline float matteAt(
     }
     if (p.mixKey > 0.5) {
         float km = evalKeyMatte(texA, texB, smp, uv, buv, p, wipeD, hasWipe, t);
-        m = (p.mixKey < 2.5) ? (km * ins) : (m * km);
+        m = (p.mixKey > 3.5) ? (km * ins) : (m * km);
     }
     return clamp(m, 0.0, 1.0);
 }
 
-// Recursive melt feedback stage ported from bendr mix.frag.glsl (EDGE, FRAME, MOTION, MELD, DRIP, BLEED)
-inline float3 applyMelt(
+// Recursive melt feedback stage ported from bendr mix.frag.glsl (EDGE, FRAME, MOTION, MELD, DRIP, BLEED).
+// Operates in straight RGB and propagates alpha cleanly across ping-pong passes.
+inline float4 applyMelt(
     float3 src,
+    float curAlpha,
     float2 uv,
     float outA,
     float band,
@@ -208,14 +255,14 @@ inline float3 applyMelt(
     bool meltOn = p.hasPrev > 0.5 && p.edgeHold > 0.002 &&
                   ((p.meltMode > 0.5 && p.edgeAmt > 0.002) || (p.meltMode < 0.5 && band > 0.001));
     if (!meltOn) {
-        return src;
+        return float4(src, curAlpha);
     }
 
     float meltEnv = (p.blendCurve < 0.5)
         ? (smoothstep(0.0, 0.08, t) * smoothstep(0.0, 0.08, 1.0 - t))
         : 1.0;
     if (meltEnv <= 0.0005) {
-        return src;
+        return float4(src, curAlpha);
     }
 
     float2 puv = uv;
@@ -229,7 +276,8 @@ inline float3 applyMelt(
         puv = c / float2(outA, 1.0) + 0.5;
         w = 1.0;
         if (p.meltMode > 1.5 && p.meltMode < 2.5) {
-            float d = abs(luma(src) - luma(prevTex.sample(smp, uv).rgb));
+            float3 prevHere = unpremul(prevTex.sample(smp, toTexUV(uv, p.flipYPrev)));
+            float d = abs(luma(src) - luma(prevHere));
             w = clamp(d * (3.0 + p.edgeWidth * 14.0), 0.0, 1.0);
         }
     } else {
@@ -237,20 +285,23 @@ inline float3 applyMelt(
     }
 
     puv = clamp(puv, 0.0, 1.0);
-    float3 pv = prevTex.sample(smp, puv).rgb;
+    float4 pv4 = prevTex.sample(smp, toTexUV(puv, p.flipYPrev));
 
     if (p.meltSoft > 0.002) {
         float sr = p.meltSoft * 0.006;
-        pv = (pv
-            + prevTex.sample(smp, clamp(puv + float2(sr / outA, 0.0), 0.0, 1.0)).rgb
-            + prevTex.sample(smp, clamp(puv - float2(sr / outA, 0.0), 0.0, 1.0)).rgb
-            + prevTex.sample(smp, clamp(puv + float2(0.0, sr), 0.0, 1.0)).rgb
-            + prevTex.sample(smp, clamp(puv - float2(0.0, sr), 0.0, 1.0)).rgb) * 0.2;
+        pv4 = (pv4
+            + prevTex.sample(smp, toTexUV(puv + float2(sr / outA, 0.0), p.flipYPrev))
+            + prevTex.sample(smp, toTexUV(puv - float2(sr / outA, 0.0), p.flipYPrev))
+            + prevTex.sample(smp, toTexUV(puv + float2(0.0, sr), p.flipYPrev))
+            + prevTex.sample(smp, toTexUV(puv - float2(0.0, sr), p.flipYPrev))) * 0.2;
     }
+
+    float pvA = clamp(pv4.a, 0.0, 1.0);
+    float3 pv = unpremul(pv4);
 
     if (p.edgeChroma > 0.002) {
         float2 co = (p.meltMode > 0.5) ? (puv - uv) : (en * (0.0015 + p.edgeAmt * 0.04));
-        float3 pc = prevTex.sample(smp, clamp(puv + co * 3.0 * p.edgeChroma, 0.0, 1.0)).rgb;
+        float3 pc = unpremul(prevTex.sample(smp, toTexUV(puv + co * 3.0 * p.edgeChroma, p.flipYPrev)));
         float3 y1 = rgb2yiq(pv);
         float3 y2 = rgb2yiq(pc);
         pv = yiq2rgb(float3(y1.x, mix(y1.yz, y2.yz, p.edgeChroma)));
@@ -273,25 +324,81 @@ inline float3 applyMelt(
         mixAmt *= bg;
     }
     mixAmt *= meltEnv;
-    return mix(src, pv, clamp(mixAmt, 0.0, hcap));
+
+    float kMix = clamp(mixAmt, 0.0, hcap);
+    float meltA = mix(curAlpha, pvA, kMix);
+    float3 outPM = mix(src * curAlpha, pv * pvA, kMix);
+    float3 outStraight = (meltA > 1e-5) ? (outPM / meltA) : float3(0.0);
+    return float4(outStraight, meltA);
 }
 
-inline float3 combineTransition(float3 a, float3 b, float m, int mode, float blendCurve) {
+// Porter-Duff straight-space compositing returning float4(straightRGB, unionCoverageAlpha)
+inline float4 combineTransitionRGBA(float4 sampleA, float4 sampleB, float m, int mode, float blendCurve) {
+    float aa = clamp(sampleA.a, 0.0, 1.0);
+    float ab = clamp(sampleB.a, 0.0, 1.0);
+    float3 a = unpremul(sampleA);
+    float3 b = unpremul(sampleB);
+
     if (mode == 0) {
-        return mix(a, b, m);
+        float linA = mix(aa, ab, m);
+        float3 aPM = (aa > 1e-5) ? sampleA.rgb : float3(0.0);
+        float3 bPM = (ab > 1e-5) ? sampleB.rgb : float3(0.0);
+        float3 pm = mix(aPM, bPM, m);
+        return float4((linA > 1e-5) ? (pm / linA) : float3(0.0), linA);
     }
-    float3 blended = bendrBlend(a, b, mode);
+
+    if (mode == 1 && blendCurve >= 0.5) {
+        float3 addPM = sampleA.rgb + sampleB.rgb * m;
+        float outA = max(aa, ab * m);
+        return float4((outA > 1e-5) ? (addPM / outA) : float3(0.0), outA);
+    }
+
+    float unionA = aa + ab - aa * ab;
+    float3 blended;
+    if (unionA <= 1e-5) {
+        blended = float3(0.0);
+    } else if (aa <= 1e-5) {
+        if (blendCurve < 0.5) {
+            float linA = ab * m;
+            return float4((linA > 1e-5) ? b : float3(0.0), linA);
+        }
+        blended = b;
+    } else if (ab <= 1e-5) {
+        if (blendCurve < 0.5) {
+            float linA = aa * (1.0 - m);
+            return float4((linA > 1e-5) ? a : float3(0.0), linA);
+        }
+        blended = a;
+    } else {
+        float3 bOut = bendrBlend(a, b, mode);
+        float3 compPM = aa * (1.0 - ab) * a + ab * (1.0 - aa) * b + aa * ab * bOut;
+        blended = compPM / unionA;
+    }
+
+    float linA;
+    float3 outPM;
     if (blendCurve < 0.5) {
-        // Transition curve: A -> Blend(A, B) -> B
-        return (m <= 0.5)
-            ? mix(a, blended, m * 2.0)
-            : mix(blended, b, (m - 0.5) * 2.0);
+        if (m <= 0.5) {
+            float w = m * 2.0;
+            linA = mix(aa, unionA, w);
+            outPM = mix(sampleA.rgb, blended * unionA, w);
+        } else {
+            float w = (m - 0.5) * 2.0;
+            linA = mix(unionA, ab, w);
+            outPM = mix(blended * unionA, sampleB.rgb, w);
+        }
+    } else {
+        linA = mix(aa, unionA, m);
+        outPM = mix(sampleA.rgb, blended * unionA, m);
     }
-    // Mixer Hold curve: A -> Blend(A, B)
-    if (mode == 1) {
-        return a + b * m;
-    }
-    return mix(a, blended, m);
+    return float4((linA > 1e-5) ? (outPM / linA) : float3(0.0), linA);
+}
+
+inline void compositeOverStraight(thread float3 &dstRGB, thread float &dstA, float3 srcRGB, float cov) {
+    float c = clamp(cov, 0.0, 1.0);
+    float outA = c + dstA * (1.0 - c);
+    dstRGB = (outA > 1e-5) ? ((srcRGB * c + dstRGB * dstA * (1.0 - c)) / outA) : float3(0.0);
+    dstA = outA;
 }
 
 kernel void bendrTransition(
@@ -308,23 +415,28 @@ kernel void bendrTransition(
 
     constexpr sampler smp(address::clamp_to_edge, filter::linear);
     float2 safeRes = max(p.res, float2(1.0));
-    float2 uv = (float2(gid) + 0.5) / safeRes;
+    // Canonical bottom-left UV matching BENDR WebGL mix.frag.glsl regardless of host imageOrigin
+    float2 uvTex = (float2(gid) + 0.5) / safeRes;
+    float2 uv = float2(uvTex.x, (p.flipYDst > 0.5) ? (1.0 - uvTex.y) : uvTex.y);
     float outA = safeRes.x / safeRes.y;
     float t = clamp(p.abMix, 0.0, 1.0);
 
+    bool isFixedKey = (p.mixKey > 0.5 && p.mixKey < 3.5);
+    bool isLumaSweep = (p.mixKey > 3.5);
+
     // Exact boundary passthrough so clips sit bit-clean before/after the transition
     if (t <= 0.0005) {
-        outTex.write(texA.sample(smp, uv), gid);
+        outTex.write(texA.sample(smp, toTexUV(uv, p.flipYA)), gid);
         return;
     }
-    if (t >= 0.9995 && p.blendCurve < 0.5 && p.mixKey < 2.5 && p.mixKeyDens >= 0.999) {
-        outTex.write(texB.sample(smp, uv), gid);
+    if (t >= 0.9995 && p.blendCurve < 0.5 && !isFixedKey && (!isLumaSweep || p.mixKeyDens >= 0.999)) {
+        outTex.write(texB.sample(smp, toTexUV(uv, p.flipYB)), gid);
         return;
     }
 
     float mm = p.mixMode;
 
-    // 0. Dirty mixer event clock (stateless hash-driven, gated cleanly to transition interior)
+    // 0. Dirty mixer event clock (stateless hash-driven, transition-local time wrapped in [0, 1024))
     float dirtE = 0.0;
     float dirtSeed = 0.0;
     float dirtEnv = (p.blendCurve < 0.5)
@@ -351,8 +463,7 @@ kernel void bendrTransition(
         }
     }
 
-    float4 sampleA = texA.sample(smp, clamp(duv, 0.0, 1.0));
-    float3 a = sampleA.rgb;
+    float4 sampleA = texA.sample(smp, toTexUV(duv, p.flipYA));
 
     // 1. Transition geometry (dissolve, 12 wipes, 4 slides, 4 stretches)
     float2 buv = duv;
@@ -371,8 +482,13 @@ kernel void bendrTransition(
         if (p.wipeBord > 0.002) {
             float bw = 0.004 + p.wipeBord * 0.1;
             float borderDist = abs(wipeD - tt);
+            float clockFade = 1.0;
             if (mm > 9.5 && mm < 10.5) {
-                // Convert angular delta with mod-1 wrap to screen-space arc distance so border stays uniform
+                // Clamp tt to [0, 1] before mod-1 wrap so soft clock wipes never flash negative distances,
+                // and fade the seam out while tt lies outside [0, 1] so it does not freeze at 9 o'clock.
+                float ttClamped = clamp(tt, 0.0, 1.0);
+                clockFade = smoothstep(0.0, 0.02, tt) * (1.0 - smoothstep(0.98, 1.0, tt));
+                borderDist = abs(wipeD - ttClamped);
                 borderDist = min(borderDist, 1.0 - borderDist);
                 float rep = max(1.0, floor(p.wipeRep + 0.5));
                 float2 tu = (rep > 1.5) ? fract(duv * rep) : duv;
@@ -381,7 +497,7 @@ kernel void bendrTransition(
                 bw = 0.003 + p.wipeBord * 0.022;
             }
             wipeBand = (1.0 - smoothstep(bw * 0.45, bw, borderDist))
-                     * step(0.004, t) * step(t, 0.996);
+                     * clockFade * step(0.004, t) * step(t, 0.996);
         }
     } else if (mm > 12.5 && mm < 16.5) {
         buv = slideUV(duv, mm - 13.0, t, inside);
@@ -391,44 +507,33 @@ kernel void bendrTransition(
         m = inside;
     }
 
-    // 2. Keyer and luma sweep (with outline edge and drop shadow)
+    // 2. Keyer and luma sweep (with outline edge and drop shadow respecting Slide/Stretch bounds)
     float keyEdge = 0.0;
     float keyShad = 0.0;
     if (p.mixKey > 0.5) {
-        float km = evalKeyMatte(texA, texB, smp, duv, buv, p, wipeD, hasWipe, t);
+        float km = evalKeyMatte(texA, texB, smp, duv, buv, p, wipeD, hasWipe, t) * inside;
         if (p.mixKeyEdge > 0.002) {
             float r = 0.002 + p.mixKeyEdge * 0.02;
             float2 rx = float2(r / outA, 0.0);
             float2 ry = float2(0.0, r);
-            float wL = (hasWipe > 0.5) ? wipeField(duv - rx, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            float wR = (hasWipe > 0.5) ? wipeField(duv + rx, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            float wD = (hasWipe > 0.5) ? wipeField(duv - ry, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            float wU = (hasWipe > 0.5) ? wipeField(duv + ry, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            float wLD = (hasWipe > 0.5) ? wipeField(duv - rx - ry, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            float wRU = (hasWipe > 0.5) ? wipeField(duv + rx + ry, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            if (p.wipeInv > 0.5 && hasWipe > 0.5) {
-                wL = 1.0 - wL; wR = 1.0 - wR; wD = 1.0 - wD; wU = 1.0 - wU; wLD = 1.0 - wLD; wRU = 1.0 - wRU;
-            }
             float g = max(
-                max(evalKeyMatte(texA, texB, smp, duv - rx, buv - rx, p, wL, hasWipe, t),
-                    evalKeyMatte(texA, texB, smp, duv + rx, buv + rx, p, wR, hasWipe, t)),
-                max(evalKeyMatte(texA, texB, smp, duv - ry, buv - ry, p, wD, hasWipe, t),
-                    evalKeyMatte(texA, texB, smp, duv + ry, buv + ry, p, wU, hasWipe, t))
+                max(evalOffsetKeyMatte(texA, texB, smp, duv - rx, mm, t, outA, p),
+                    evalOffsetKeyMatte(texA, texB, smp, duv + rx, mm, t, outA, p)),
+                max(evalOffsetKeyMatte(texA, texB, smp, duv - ry, mm, t, outA, p),
+                    evalOffsetKeyMatte(texA, texB, smp, duv + ry, mm, t, outA, p))
             );
             g = max(g, max(
-                evalKeyMatte(texA, texB, smp, duv - rx - ry, buv - rx - ry, p, wLD, hasWipe, t),
-                evalKeyMatte(texA, texB, smp, duv + rx + ry, buv + rx + ry, p, wRU, hasWipe, t)
+                evalOffsetKeyMatte(texA, texB, smp, duv - rx - ry, mm, t, outA, p),
+                evalOffsetKeyMatte(texA, texB, smp, duv + rx + ry, mm, t, outA, p)
             ));
             keyEdge = clamp(g - km, 0.0, 1.0);
         }
         if (p.mixKeyShadow > 0.002) {
             float sh = p.mixKeyShadow * 0.035;
             float2 so = float2(sh / outA, -sh);
-            float wS = (hasWipe > 0.5) ? wipeField(duv - so, mm, outA, p.wipeRep, p.wipeX, p.wipeY, p.wipeDetail) : 0.0;
-            if (p.wipeInv > 0.5 && hasWipe > 0.5) wS = 1.0 - wS;
-            keyShad = clamp(evalKeyMatte(texA, texB, smp, duv - so, buv - so, p, wS, hasWipe, t) - km, 0.0, 1.0);
+            keyShad = clamp(evalOffsetKeyMatte(texA, texB, smp, duv - so, mm, t, outA, p) - km, 0.0, 1.0);
         }
-        m = (p.mixKey < 2.5) ? (km * inside) : (m * km);
+        m = isLumaSweep ? km : (m * km);
     }
 
     // 3. Melt contour / boundary stage (exact mix.frag.glsl EDGE, MELD, DRIP, and 3aad3ac BLEED)
@@ -461,21 +566,21 @@ kernel void bendrTransition(
         float2 cc = (uv - 0.5) * float2(outA, 1.0);
         cc = float2(cos(ro) * cc.x - sin(ro) * cc.y, sin(ro) * cc.x + cos(ro) * cc.y) * zo;
         float2 puv = clamp(cc / float2(outA, 1.0) + 0.5, 0.0, 1.0);
-        float pl = luma(prevTex.sample(smp, puv).rgb);
-        float sft = max(0.02, 0.34 - p.edgeWidth * 0.30);
+        float pl = luma(unpremul(prevTex.sample(smp, toTexUV(puv, p.flipYPrev))));
+        float sft = max(0.02, 0.34 - min(p.edgeWidth, 1.0) * 0.30);
 
         if (p.meltMode < 3.5) {
             // MELD: last frame luminance drives wipe islands
             float mm2 = clamp((m + (pl - 0.5) * amt * 1.5 - 0.5) / sft + 0.5, 0.0, 1.0);
             m = mix(m, mm2, gt);
         } else if (p.meltMode < 4.5) {
-            // DRIP: directional max-luma smear along SWIRL angle
+            // DRIP: directional max-luma smear along SWIRL angle (0 = downward in canonical bottom-left UV)
             float ang = p.edgeSwirl * 2.0 * PI;
             float2 dir = float2(sin(ang), -cos(ang));
             float acc = pl;
             for (int i = 1; i <= 6; i++) {
                 float2 su = clamp(puv - dir * (float(i) / 6.0) * amt * 0.07, 0.0, 1.0);
-                acc = max(acc, luma(prevTex.sample(smp, su).rgb));
+                acc = max(acc, luma(unpremul(prevTex.sample(smp, toTexUV(su, p.flipYPrev)))));
             }
             float mm2 = clamp((m + (acc - 0.5) * amt * 1.7 - 0.5) / sft + 0.5, 0.0, 1.0);
             m = mix(m, mm2, gt);
@@ -487,22 +592,21 @@ kernel void bendrTransition(
                 float rad = mix(2.0, 4.0, clamp(p.edgeWidth * 0.5, 0.0, 1.0));
                 float2 sx = float2(px.x * rad, 0.0);
                 float2 sy = float2(0.0, px.y * rad);
-                float lTL = luma(prevTex.sample(smp, clamp(puv - sx + sy, 0.0, 1.0)).rgb);
-                float lTC = luma(prevTex.sample(smp, clamp(puv      + sy, 0.0, 1.0)).rgb);
-                float lTR = luma(prevTex.sample(smp, clamp(puv + sx + sy, 0.0, 1.0)).rgb);
-                float lML = luma(prevTex.sample(smp, clamp(puv - sx     , 0.0, 1.0)).rgb);
-                float lMR = luma(prevTex.sample(smp, clamp(puv + sx     , 0.0, 1.0)).rgb);
-                float lBL = luma(prevTex.sample(smp, clamp(puv - sx - sy, 0.0, 1.0)).rgb);
-                float lBC = luma(prevTex.sample(smp, clamp(puv      - sy, 0.0, 1.0)).rgb);
-                float lBR = luma(prevTex.sample(smp, clamp(puv + sx - sy, 0.0, 1.0)).rgb);
+                float lTL = luma(unpremul(prevTex.sample(smp, toTexUV(puv - sx + sy, p.flipYPrev))));
+                float lTC = luma(unpremul(prevTex.sample(smp, toTexUV(puv      + sy, p.flipYPrev))));
+                float lTR = luma(unpremul(prevTex.sample(smp, toTexUV(puv + sx + sy, p.flipYPrev))));
+                float lML = luma(unpremul(prevTex.sample(smp, toTexUV(puv - sx     , p.flipYPrev))));
+                float lMR = luma(unpremul(prevTex.sample(smp, toTexUV(puv + sx     , p.flipYPrev))));
+                float lBL = luma(unpremul(prevTex.sample(smp, toTexUV(puv - sx - sy, p.flipYPrev))));
+                float lBC = luma(unpremul(prevTex.sample(smp, toTexUV(puv      - sy, p.flipYPrev))));
+                float lBR = luma(unpremul(prevTex.sample(smp, toTexUV(puv + sx - sy, p.flipYPrev))));
                 float2 g = float2(
                     (lTR + 2.0 * lMR + lBR) - (lTL + 2.0 * lML + lBL),
                     (lTL + 2.0 * lTC + lTR) - (lBL + 2.0 * lBC + lBR)
                 ) * 0.25;
                 float plSm = (lTL + lTR + lBL + lBR + 2.0 * (lTC + lML + lMR + lBC) + 4.0 * pl) * 0.0625;
                 float2 dsp = g * amt * 0.55 * bGate;
-                sampleA = texA.sample(smp, clamp(duv - dsp, 0.0, 1.0));
-                a = sampleA.rgb;
+                sampleA = texA.sample(smp, toTexUV(duv - dsp, p.flipYA));
                 buv = clamp(buv + dsp, 0.0, 1.0);
                 m = clamp(m + (plSm - 0.5) * amt * 0.6 * bGate, 0.0, 1.0);
             }
@@ -510,8 +614,7 @@ kernel void bendrTransition(
     }
 
     float2 bd = en * band * p.edgeAmt * 0.055;
-    float4 sampleB = texB.sample(smp, clamp(buv + bd, 0.0, 1.0));
-    float3 b = sampleB.rgb;
+    float4 sampleB = texB.sample(smp, toTexUV(buv + bd, p.flipYB));
 
     // Dirty mixer crossbar snap cut
     if (dirtE > 0.001 && p.mixDirtCut > 0.002) {
@@ -520,21 +623,27 @@ kernel void bendrTransition(
     }
 
     float mc = clamp(m, 0.0, 1.0);
-    float3 src = combineTransition(a, b, mc, int(p.mixBlend + 0.5), p.blendCurve);
+    float4 combined = combineTransitionRGBA(sampleA, sampleB, mc, int(p.mixBlend + 0.5), p.blendCurve);
+    float3 src = combined.rgb;
+    float curAlpha = (p.mixAlphaLaw > 0.5)
+        ? combined.a
+        : max(clamp(sampleA.a, 0.0, 1.0) * (1.0 - mc), clamp(sampleB.a, 0.0, 1.0) * mc);
 
-    // Keyed edge treatments and wipe border rule
+    // Keyed edge treatments and wipe border rule composited in straight space
     if (keyShad > 0.001) {
-        src = mix(src, src * (1.0 - 0.8 * p.mixKeyShadow), keyShad);
+        compositeOverStraight(src, curAlpha, float3(0.0), keyShad * 0.8 * p.mixKeyShadow);
     }
     if (keyEdge > 0.001) {
-        src = mix(src, backCol(p.mixKeyEdgeCol), keyEdge * clamp(p.mixKeyEdge * 3.0, 0.0, 1.0));
+        compositeOverStraight(src, curAlpha, backCol(p.mixKeyEdgeCol), keyEdge * clamp(p.mixKeyEdge * 3.0, 0.0, 1.0));
     }
     if (wipeBand > 0.001) {
-        src = mix(src, backCol(p.wipeBordCol), wipeBand * clamp(p.wipeBord * 2.5, 0.0, 1.0));
+        compositeOverStraight(src, curAlpha, backCol(p.wipeBordCol), wipeBand * clamp(p.wipeBord * 2.5, 0.0, 1.0));
     }
 
-    // Apply recursive melt feedback trail
-    src = applyMelt(src, uv, outA, band, en, t, prevTex, smp, p);
+    // Apply recursive melt feedback trail (straight RGB + alpha propagation)
+    float4 melted = applyMelt(src, curAlpha, uv, outA, band, en, t, prevTex, smp, p);
+    src = melted.rgb;
+    curAlpha = melted.a;
 
     // 4. Dirty mixer dropped crossbar lines and switching transient noise
     if (dirtE > 0.001) {
@@ -546,14 +655,17 @@ kernel void bendrTransition(
             if (drop > 0.5) {
                 float toOther = step(0.5, h21(float2(rowb * 1.7, dirtSeed)));
                 float sk = (h21(float2(rowb, dirtSeed * 2.3)) - 0.5) * 0.09;
-                float3 alt = mix(
-                    texA.sample(smp, clamp(float2(uv.x + sk, uv.y), 0.0, 1.0)).rgb,
-                    texB.sample(smp, clamp(float2(uv.x + sk, uv.y), 0.0, 1.0)).rgb,
-                    toOther
-                );
+                float4 altA = texA.sample(smp, toTexUV(float2(uv.x + sk, uv.y), p.flipYA));
+                float4 altB = texB.sample(smp, toTexUV(float2(uv.x + sk, uv.y), p.flipYB));
+                float4 altPM = mix(altA, altB, toOther);
                 float dead = step(0.82, h21(float2(rowb * 3.1, dirtSeed)));
-                alt = mix(alt, float3(h21(float2(floor(uv.x * safeRes.x / 2.5), rowb + dirtSeed)) * 0.5), dead);
-                src = mix(src, alt, clamp(p.mixDirtDrop * 1.2, 0.0, 1.0));
+                float4 deadPM = float4(float3(h21(float2(floor(uv.x * safeRes.x / 2.5), rowb + dirtSeed)) * 0.5) * curAlpha, curAlpha);
+                altPM = mix(altPM, deadPM, dead);
+                float dm = clamp(p.mixDirtDrop * 1.2, 0.0, 1.0);
+                float dropA = mix(curAlpha, altPM.a, dm);
+                float3 outPM = mix(src * curAlpha, altPM.rgb, dm);
+                src = (dropA > 1e-5) ? (outPM / dropA) : float3(0.0);
+                curAlpha = dropA;
             }
         }
         if (p.mixDirtNoise > 0.002) {
@@ -565,22 +677,11 @@ kernel void bendrTransition(
         }
     }
 
-    // Preserve FCP premultiplied-alpha invariant (rgb <= alpha) across all blend modes and overlays
-    float linA = mix(sampleA.a, sampleB.a, mc);
-    float finalAlpha = (p.mixAlphaLaw > 0.5)
-        ? linA
-        : max(sampleA.a * (1.0 - mc), sampleB.a * mc);
-    if (keyEdge > 0.001) {
-        finalAlpha = max(finalAlpha, keyEdge * clamp(p.mixKeyEdge * 3.0, 0.0, 1.0));
-    }
-    if (wipeBand > 0.001) {
-        finalAlpha = max(finalAlpha, wipeBand * clamp(p.wipeBord * 2.5, 0.0, 1.0));
-    }
-    finalAlpha = clamp(finalAlpha, 0.0, 1.0);
-    float alphaScale = (p.mixAlphaLaw > 0.5 || linA < 1e-5) ? 1.0 : (finalAlpha / linA);
-    float3 outRGB = clamp(src, 0.0, 1.5) * alphaScale;
-    if (finalAlpha < 1.0) {
-        outRGB = min(outRGB, float3(finalAlpha));
-    }
+    // Single re-premultiply on output in RGB_GAMMA_VIDEO working space with smooth ceiling
+    // (1.0 on semi-transparent edges to prevent title halos, ramping smoothly to 1.6 for opaque peaks).
+    // Boundary frames (t <= 0.0005 / t >= 0.9995) pass through unclamped for bit-clean cuts.
+    float finalAlpha = clamp(curAlpha, 0.0, 1.0);
+    float maxPeak = mix(1.0, 1.6, smoothstep(0.95, 1.0, finalAlpha));
+    float3 outRGB = clamp(src, 0.0, maxPeak) * finalAlpha;
     outTex.write(float4(outRGB, finalAlpha), gid);
 }

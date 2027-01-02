@@ -23,7 +23,7 @@ struct TransitionParams: Codable {
     var wipeRep: Float = 1.0        // Multi-tiling repeat count (1..4)
 
     // Keyer and luma sweep (11 floats)
-    var mixKey: Float = 0.0         // 0=Off, 1=Luma Sweep Bright, 2=Luma Sweep Dark, 3=Luma White, 4=Luma Black, 5=Chroma
+    var mixKey: Float = 0.0         // 0=Off, 1=Luma White, 2=Luma Black, 3=Chroma, 4=Luma Sweep Bright, 5=Luma Sweep Dark
     var mixKeySrc: Float = 0.0      // 0=Incoming (B), 1=Outgoing (A)
     var mixKeyThresh: Float = 0.5   // Keyer threshold (0..1)
     var mixKeySoft: Float = 0.2     // Keyer / sweep softness (0.01..1)
@@ -38,8 +38,8 @@ struct TransitionParams: Codable {
     // Recursive BENDR melts (11 floats: exact mix.frag.glsl modes 0..5)
     var meltMode: Float = 0.0       // 0=Edge, 1=Frame, 2=Motion, 3=Meld, 4=Drip, 5=Bleed
     var edgeAmt: Float = 0.0        // Melt amount (0..2)
-    var edgeHold: Float = 0.0       // Feedback hold (0..1.5)
-    var edgeWidth: Float = 0.35     // Band / contour width (0..1)
+    var edgeHold: Float = 0.6       // Feedback hold (0..1.5, matches bendr params.js default)
+    var edgeWidth: Float = 0.35     // Band / contour width (0..2)
     var edgeCreep: Float = 0.0      // Creep toward outgoing side (0..1)
     var edgeSwirl: Float = 0.0      // Rotation / drip angle (-1..1)
     var meltZoom: Float = 0.0       // Feedback zoom per frame (-1..1)
@@ -56,7 +56,13 @@ struct TransitionParams: Codable {
     var mixDirtDrop: Float = 0.45   // Dropped scanline bands (0..1)
     var mixDirtNoise: Float = 0.35  // Switching transient RF grain (0..1)
 
-    // Time (1 float -> total 42 floats = 168 bytes) + resolution (offset 168, size 8 -> total 176 bytes)
+    // Origin orientation flags (4 floats: 1.0 = top-left FCP, 0.0 = bottom-left Motion)
+    var flipYDst: Float = 1.0
+    var flipYA: Float = 1.0
+    var flipYB: Float = 1.0
+    var flipYPrev: Float = 1.0
+
+    // Time (1 float -> total 46 floats = 184 bytes) + resolution (offset 184, size 8 -> total 192 bytes)
     var time: Float = 0.0
     var res: SIMD2<Float> = SIMD2<Float>(1920.0, 1080.0)
 }
@@ -74,6 +80,7 @@ struct TransitionState: BendrParams {
     var manualMode: Bool = false
     var manualAbMix: Float = 0.5
     var lookbackSteps: Int32 = 0
+    var stepAbMix: [Float] = []
 
     var effectStartCMTime: CMTime {
         CMTime(value: effectStartVal, timescale: max(effectStartScale, 1))
@@ -88,6 +95,11 @@ struct TransitionState: BendrParams {
             return CMTime(value: frameDurVal, timescale: frameDurScale)
         }
         return CMTime(value: 1, timescale: 30)
+    }
+
+    static func effectiveMaxLookback(frameDurationSec: Double) -> Int {
+        guard frameDurationSec.isFinite && frameDurationSec > 1e-5 else { return 12 }
+        return min(max(12, Int(round(0.5 / frameDurationSec))), 18)
     }
 
     static func applyEase(_ rawT: Double, curve: Int32) -> Double {
@@ -113,10 +125,53 @@ struct TransitionState: BendrParams {
         let startSec = CMTimeGetSeconds(effectStartCMTime)
         let durSec = CMTimeGetSeconds(effectDurationCMTime)
         if durSec.isFinite && durSec > 1e-6 && startSec.isFinite && nowSec.isFinite {
-            let rawT = min(max((nowSec - startSec) / durSec, 0.0), 1.0)
+            let frameSec = CMTimeGetSeconds(frameDurationCMTime)
+            let rawT: Double
+            if frameSec.isFinite && frameSec > 1e-5 {
+                if nowSec <= startSec - 0.5 * frameSec {
+                    return 0.0
+                }
+                if nowSec >= startSec + durSec - 0.001 * frameSec {
+                    return 1.0
+                }
+                rawT = min(max((nowSec - startSec + frameSec) / (durSec + frameSec), 0.0), 1.0)
+            } else {
+                rawT = min(max((nowSec - startSec) / durSec, 0.0), 1.0)
+            }
             return Float(Self.applyEase(rawT, curve: easeCurve))
         }
         return min(max(manualAbMix, 0.0), 1.0)
+    }
+
+    /// Returns transition-local time wrapped inside [0, 1024) in Double before Float conversion
+    /// so float32 hash functions stay sharp on 01:00:00:00+ timelines.
+    func localShaderTime(atTimeSec nowSec: Double) -> Float {
+        guard nowSec.isFinite else { return 0.0 }
+        let startSec = CMTimeGetSeconds(effectStartCMTime)
+        let rel = (hasTiming && startSec.isFinite) ? max(0.0, nowSec - startSec) : nowSec
+        let wrapped = rel.truncatingRemainder(dividingBy: 1024.0)
+        return Float(wrapped >= 0.0 ? wrapped : (wrapped + 1024.0))
+    }
+
+    /// Returns chronological timestamps from oldest lookback frame through endTime.
+    func chronologicalStepTimes(endingAt endTime: CMTime) -> [CMTime] {
+        let frameDur = frameDurationCMTime
+        let maxSteps = Self.effectiveMaxLookback(frameDurationSec: CMTimeGetSeconds(frameDur))
+        let steps = Int(max(0, min(Int(lookbackSteps), maxSteps)))
+        let startT = effectStartCMTime
+        var times: [CMTime] = []
+        times.reserveCapacity(steps + 1)
+        for s in 0...steps {
+            let stepsBack = steps - s
+            var sampleTime = (stepsBack == 0)
+                ? endTime
+                : CMTimeSubtract(endTime, CMTimeMultiply(frameDur, multiplier: Int32(stepsBack)))
+            if hasTiming && CMTimeCompare(sampleTime, startT) < 0 {
+                sampleTime = startT
+            }
+            times.append(sampleTime)
+        }
+        return times
     }
 }
 
