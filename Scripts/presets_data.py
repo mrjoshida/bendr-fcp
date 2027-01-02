@@ -390,14 +390,14 @@ PRESETS = [
         "plugin": 'BENDR Transition',
         "category": 'BENDR - Transitions',
         "desc": 'Highlights bleed through first via high-gain luma sweep and screen blend',
-        "params": {'mixMode': 0, 'mixKey': 1, 'mixKeySoft': 0.22, 'mixKeyGain': 0.65, 'mixBlend': 5, 'easeCurve': 1},
+        "params": {'mixMode': 0, 'mixKey': 4, 'mixKeySoft': 0.22, 'mixKeyGain': 0.65, 'mixBlend': 5, 'easeCurve': 1},
     },
     {
         "name": 'Luma Shadow Pull (Dark First)',
         "plugin": 'BENDR Transition',
         "category": 'BENDR - Transitions',
         "desc": 'Dark regions reveal the incoming shot first with a magenta key edge',
-        "params": {'mixMode': 0, 'mixKey': 2, 'mixKeySoft': 0.22, 'mixKeyEdge': 0.25, 'mixKeyEdgeCol': 4, 'easeCurve': 1},
+        "params": {'mixMode': 0, 'mixKey': 5, 'mixKeySoft': 0.22, 'mixKeyEdge': 0.25, 'mixKeyEdgeCol': 4, 'easeCurve': 1},
     },
     {
         "name": 'Liquid Seam Bleed',

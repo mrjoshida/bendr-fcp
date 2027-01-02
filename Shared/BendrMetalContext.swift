@@ -13,6 +13,7 @@ final class BendrMetalContext {
     let texturePool = BendrTexturePool()
 
     private var cachedLibrary: MTLLibrary?
+    private var cachedTransparentBlack: MTLTexture?
     private var computePipelines: [String: MTLComputePipelineState] = [:]
     private var renderPipelines: [String: MTLRenderPipelineState] = [:]
     private let lock = NSLock()
@@ -114,6 +115,34 @@ final class BendrMetalContext {
         let pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
         renderPipelines[key] = pipeline
         return pipeline
+    }
+
+    // --- Shared fallback textures ---
+
+    /// Returns a cached 1x1 transparent-black RGBA16F texture for missing transition inputs.
+    func transparentBlackTexture() -> MTLTexture? {
+        lock.lock()
+        defer { lock.unlock() }
+
+        if let cached = cachedTransparentBlack {
+            return cached
+        }
+
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float,
+            width: 1,
+            height: 1,
+            mipmapped: false
+        )
+        desc.usage = [.shaderRead]
+        desc.storageMode = .shared
+        guard let tex = device.makeTexture(descriptor: desc) else {
+            return nil
+        }
+        var zeros = [UInt16](repeating: 0, count: 4)
+        tex.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zeros, bytesPerRow: 8)
+        cachedTransparentBlack = tex
+        return tex
     }
 
     // --- Command buffer helpers ---

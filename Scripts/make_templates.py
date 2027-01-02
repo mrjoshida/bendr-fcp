@@ -73,7 +73,7 @@ def get_params_for_plugin(name):
         default_val = float(m.group(3))
         param_id = id_map.get(enum_case)
         if param_id:
-            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'float'})
+            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'float', 'pos': m.start()})
             
     # Ints
     p_int = r'addIntSlider\(withName:\s*\"([^\"]+)\",\s*parameterID:\s*\w+ParamID\.(\w+)\.rawValue,\s*defaultValue:\s*([0-9\-]+)'
@@ -83,7 +83,7 @@ def get_params_for_plugin(name):
         default_val = int(m.group(3))
         param_id = id_map.get(enum_case)
         if param_id:
-            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'int'})
+            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'int', 'pos': m.start()})
             
     # Popup Menus
     p_popup = r'addPopupMenu\(withName:\s*\"([^\"]+)\",\s*parameterID:\s*\w+ParamID\.(\w+)\.rawValue,\s*defaultValue:\s*(\d+)'
@@ -93,7 +93,7 @@ def get_params_for_plugin(name):
         default_val = int(m.group(3))
         param_id = id_map.get(enum_case)
         if param_id:
-            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'menu'})
+            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'menu', 'pos': m.start()})
             
     # Toggles
     p_toggle = r'addToggleButton\(withName:\s*\"([^\"]+)\",\s*parameterID:\s*\w+ParamID\.(\w+)\.rawValue,\s*defaultValue:\s*(true|false)'
@@ -103,8 +103,10 @@ def get_params_for_plugin(name):
         default_val = 1 if m.group(3) == 'true' else 0
         param_id = id_map.get(enum_case)
         if param_id:
-            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'toggle'})
-            
+            params.append({'name': pname, 'enum': enum_case, 'id': param_id, 'default': default_val, 'type': 'toggle', 'pos': m.start()})
+
+    # Preserve exact Inspector declaration order from Filter.swift
+    params.sort(key=lambda x: x['pos'])
     return params
 
 def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overrides=None):
@@ -427,7 +429,7 @@ def generate_motr_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
     if overrides is None:
         overrides = {}
 
-    publish_targets = ['\t\t<target object="10010" channel="./10001" name="Mix"/>']
+    publish_targets = []
     param_nodes = [
         '\t\t\t\t\t<parameter name="Mix" id="10001" flags="12901679104" default="1" value="1"/>',
         '\t\t\t\t\t<parameter name="Transition B" id="9200" flags="77326254096" default="0" value="10006"/>',
@@ -768,14 +770,14 @@ def generate_motr_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 	<audio name="Audio Layer" id="999209204">
 		<scenenode name="Master" id="999209205" factoryID="4" version="5">
 			<flags>0</flags>
-			<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+			<timing in="0 1 1 0" out="7431424 7680000 1 0" offset="0 1 1 0"/>
 			<foldFlags>0</foldFlags>
 			<baseFlags>524304</baseFlags>
 			<parameter name="Properties" id="1" flags="8589938704"/>
 			<parameter name="Object" id="2" flags="8589938704"/>
 		</scenenode>
 		<flags>0</flags>
-		<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+		<timing in="0 1 1 0" out="7431424 7680000 1 0" offset="0 1 1 0"/>
 		<foldFlags>0</foldFlags>
 		<baseFlags>524304</baseFlags>
 		<parameter name="Properties" id="1" flags="8589938704"/>
@@ -874,6 +876,7 @@ def install_templates(out_dir=None):
     print("==================================================")
 
     # 1. Base Plugin Templates (Default Looks)
+    expected_bundles = set()
     print(f"\n--- 1. Generating {len(PLUGINS)} Base Plugin Templates ---")
     param_cache = {}
     for plugin in PLUGINS:
@@ -897,6 +900,7 @@ def install_templates(out_dir=None):
             xml_content = generate_motr_xml(name, uuid, xml.sax.saxutils.escape(desc), params)
             category_rel = f"Transitions/BENDR/{name}"
 
+        expected_bundles.add(bundle_dir.resolve())
         with open(template_file, "w", encoding="utf-8") as f:
             f.write(xml_content)
 
@@ -934,11 +938,31 @@ def install_templates(out_dir=None):
             xml_content = generate_motr_xml(plugin_name, uuid, xml.sax.saxutils.escape(desc), params, overrides)
             cat_rel = f"Transitions/{category}/{template_title}"
 
+        expected_bundles.add(bundle_dir.resolve())
         with open(template_file, "w", encoding="utf-8") as f:
             f.write(xml_content)
 
         preset_count += 1
         print(f"  ✨ Installed Preset: {template_title} -> {cat_rel}")
+
+    # Prune stale template folders left inside BENDR-owned categories after renames or removals
+    pruned = 0
+    for root in (effects_base, transitions_base):
+        if not root.exists():
+            continue
+        for cat_dir in list(root.iterdir()):
+            if not cat_dir.is_dir():
+                continue
+            if cat_dir.name != "BENDR" and not cat_dir.name.startswith("BENDR - "):
+                continue
+            for entry in list(cat_dir.iterdir()):
+                if entry.is_dir() and not entry.is_symlink() and entry.resolve() not in expected_bundles:
+                    shutil.rmtree(entry)
+                    pruned += 1
+            if not any(cat_dir.iterdir()):
+                cat_dir.rmdir()
+    if pruned > 0:
+        print(f"  🧹 Pruned {pruned} stale template folder(s)")
 
     print("==================================================")
     print(f"🎉 Successfully installed {len(PLUGINS)} Core Plugins + {preset_count} Presets ({len(PLUGINS) + preset_count} Total Templates)!")

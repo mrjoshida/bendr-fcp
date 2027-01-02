@@ -157,10 +157,10 @@ Every preset is available as a drag-and-drop Motion Template in Final Cut Pro un
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
 | **Clock Wipe Highlight** | Radial clock wipe with magenta neon edge highlight line. | `mixMode: Clock Wipe`, `wipeBord: 0.75`, `wipeBordCol: 0.5`, `wipeSoft: 0.03` |
-| **Checkerboard Dissolve** | Multi-block alternating checkerboard matrix transition. | `mixMode: Checker Wipe`, `wipeRep: 4.0`, `wipeSoft: 0.05` |
-| **Noise Scatter Wipe** | High-frequency random noise scatter wipe dissolve. | `mixMode: Noise Wipe`, `wipeSoft: 0.2`, `wipeDetail: 0.6` |
-| **Luma Keyer Burn In** | Highlight luminance threshold key transition with soft border. | `mixMode: Cross Dissolve`, `mixKey: White Key`, `mixKeyThresh: 0.5`, `mixKeySoft: 0.2` |
-| **Slide Push Edge Line** | Directional slide push with highlighted seam border. | `mixMode: Slide Left`, `wipeBord: 0.8`, `wipeBordCol: 0.2` |
+| **Diagonal Bars Wipe** | Multi-tile alternating diagonal stripe wipe transition. | `mixMode: Diagonal Bars`, `wipeRep: 4.0`, `wipeSoft: 0.05` |
+| **Blocks / Noise Wipe** | High-frequency random block/noise scatter wipe dissolve. | `mixMode: Blocks / Noise Wipe`, `wipeSoft: 0.2`, `wipeDetail: 0.6` |
+| **Luma Keyer Burn In** | Highlight luminance threshold key transition with soft border. | `mixMode: Cross Dissolve`, `mixKey: Luma Key (White / Fixed)`, `mixKeyThresh: 0.5`, `mixKeySoft: 0.2` |
+| **Slide Push Edge Line** | Directional slide push with highlighted seam border. | `mixMode: Slide Right`, `wipeBord: 0.8`, `wipeBordCol: 0.2` |
 
 ---
 

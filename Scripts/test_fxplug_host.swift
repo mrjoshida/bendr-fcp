@@ -1,7 +1,8 @@
 #!/usr/bin/env swift
 // test_fxplug_host.swift - Verifies the installed BENDRService.pluginkit bundle,
-// PlugInKit registration, embedded frameworks, exported ObjC filter classes, and
-// GPU pipeline loading directly from the shipped precompiled default.metallib.
+// PlugInKit registration, embedded frameworks, live Apple FxPlug ABI selectors,
+// exported ObjC filter classes, .motr XML integrity, and GPU pipeline reflection
+// directly from the shipped precompiled default.metallib.
 
 import Foundation
 import Metal
@@ -65,6 +66,28 @@ let (_, nmAll) = runCapture("/usr/bin/nm", [binaryPath])
 let (_, stringsOut) = runCapture("/usr/bin/strings", [binaryPath])
 check("Binary uses real Apple NeedsFullBuffer property key", stringsOut.contains("NeedsFullBuffer") && !stringsOut.contains("kFxPropertyKey_NeedsFullBuffer"))
 check("Binary uses real Apple PixelTransformSupport property key", stringsOut.contains("PixelTransformSupport") && !stringsOut.contains("kFxPropertyKey_PixelTransformSupport"))
+check("Binary uses real Apple VariesWhenParamsAreStatic property key", stringsOut.contains("VariesWhenParamsAreStatic") && !stringsOut.contains("kFxPropertyKey_VariesWhenParamsAreStatic"))
+check("Binary uses real Apple DesiredProcessingColorInfo property key", stringsOut.contains("DesiredProcessingColorInfo") && !stringsOut.contains("kFxPropertyKey_DesiredProcessingColorInfo"))
+
+// Live Apple FxPlug.framework binary selector checks (when Final Cut Pro is installed)
+let fcpFxPlugBin = "/Applications/Final Cut Pro.app/Contents/Frameworks/FxPlug.framework/Versions/A/FxPlug"
+if fm.fileExists(atPath: fcpFxPlugBin) {
+    let (_, fxStrings) = runCapture("/usr/bin/strings", [fcpFxPlugBin])
+    let requiredSelectors = [
+        "imageOrigin",
+        "imageSource",
+        "parameterID",
+        "mediaTime",
+        "requestError",
+        "initWithSource:time:includeFilters:parameterID:",
+        "startTimeForEffect:",
+        "durationTimeForEffect:",
+        "frameDuration:",
+        "addImageReferenceWithName:parameterID:parameterFlags:",
+    ]
+    let missing = requiredSelectors.filter { !fxStrings.contains($0) }
+    check("Real Apple FxPlug.framework exports required selectors", missing.isEmpty, missing.isEmpty ? "\(requiredSelectors.count)/\(requiredSelectors.count)" : "missing: \(missing.joined(separator: ", "))")
+}
 
 // Verify only BENDRTransitionFilter implements scheduleInputs; the 7 single-clip filters must omit it
 let (_, nmSyms) = runCapture("/usr/bin/nm", ["-U", binaryPath])
@@ -96,40 +119,62 @@ if let data = try? Data(contentsOf: plistURL),
     check("Read BENDRService.pluginkit Info.plist", false)
 }
 
-// 3b. Verify installed BENDR Transition .motr is well-formed XML, has real Transition A/B drop zones & unpublished param 9200
+// 3b. Verify installed BENDR Transition .motr using Foundation XMLDocument (Santa-safe)
 let motrPath = "\(NSHomeDirectory())/Movies/Motion Templates.localized/Transitions.localized/BENDR/BENDR Transition/BENDR Transition.motr"
-if let motrXml = try? String(contentsOfFile: motrPath, encoding: .utf8) {
-    let (xmlRc, _) = runCapture("/usr/bin/xmllint", ["--noout", motrPath])
-    let pubStart = motrXml.range(of: "<publishSettings>")?.upperBound
-    let pubEnd = motrXml.range(of: "</publishSettings>")?.lowerBound
-    let pubBlock = (pubStart != nil && pubEnd != nil && pubStart! < pubEnd!) ? String(motrXml[pubStart!..<pubEnd!]) : ""
-    let okMotr = xmlRc == 0
-        && motrXml.contains("name=\"Transition A\"")
-        && motrXml.contains("name=\"Transition B\"")
-        && motrXml.contains("id=\"9200\"")
-        && !pubBlock.contains("channel=\"./9200\"")
-        && motrXml.contains("name=\"Drop Zone Type\" id=\"321\"")
-        && motrXml.contains("value=\"2\"")
-    check("Installed BENDR Transition .motr valid XML with Transition A/B & unpublished param 9200", okMotr)
+if fm.fileExists(atPath: motrPath) {
+    do {
+        let doc = try XMLDocument(contentsOf: URL(fileURLWithPath: motrPath), options: [])
+        let motrXml = try String(contentsOfFile: motrPath, encoding: .utf8)
+        let targets = (try? doc.nodes(forXPath: "//publishSettings/target")) as? [XMLElement] ?? []
+        let channels = targets.compactMap { $0.attribute(forName: "channel")?.stringValue }
+        let audioTimings = (try? doc.nodes(forXPath: "//audio[@name='Audio Layer']//timing")) as? [XMLElement] ?? []
+        let audioOuts = audioTimings.compactMap { $0.attribute(forName: "out")?.stringValue }
+        let audioOk = !audioOuts.isEmpty && audioOuts.allSatisfy { $0 == "7431424 7680000 1 0" }
+        let okMotr = motrXml.contains("name=\"Transition A\"")
+            && motrXml.contains("name=\"Transition B\"")
+            && motrXml.contains("id=\"9200\"")
+            && !channels.contains("./9200")
+            && !channels.contains("./10001")
+            && channels.first == "./9201"
+            && motrXml.contains("name=\"Drop Zone Type\" id=\"321\"")
+            && motrXml.contains("value=\"2\"")
+            && audioOk
+        check("Installed BENDR Transition .motr valid XML (unpublished 9200/10001, 9201 first, 30f audio)", okMotr, "first=\(channels.first ?? "nil"), audio=\(audioOuts.joined(separator: ","))")
+    } catch {
+        check("Parse installed BENDR Transition .motr with XMLDocument", false, error.localizedDescription)
+    }
 } else {
     check("Installed BENDR Transition .motr exists", false, motrPath)
 }
 
-// 4. Load shipped precompiled default.metallib directly on GPU and verify all 8 kernels
+// 4. Load shipped precompiled default.metallib directly on GPU and verify all 8 kernels via reflection
 guard let device = MTLCreateSystemDefaultDevice() else {
     check("Metal GPU device available", false)
     exit(1)
 }
-let expectedKernels = ["bendrGrade", "bendrOptics", "bendrCRT", "bendrVHS", "bendrColour", "bendrCorrupt", "bendrSignalLab", "bendrTransition"]
+let expectedKernels: [(name: String, expectedBuf0Size: Int?)] = [
+    ("bendrGrade", 136),
+    ("bendrOptics", 96),
+    ("bendrCRT", 224),
+    ("bendrVHS", 184),
+    ("bendrColour", 248),
+    ("bendrCorrupt", 64),
+    ("bendrSignalLab", 112),
+    ("bendrTransition", 192),
+]
 do {
     let lib = try device.makeLibrary(URL: URL(fileURLWithPath: metallibPath))
     check("Shipped default.metallib loaded on \(device.name)", true)
-    for k in expectedKernels {
-        if let fn = lib.makeFunction(name: k) {
-            _ = try device.makeComputePipelineState(function: fn)
-            check("Precompiled GPU pipeline '\(k)'", true)
+    for spec in expectedKernels {
+        if let fn = lib.makeFunction(name: spec.name) {
+            var reflection: MTLAutoreleasedComputePipelineReflection?
+            _ = try device.makeComputePipelineState(function: fn, options: .bindingInfo, reflection: &reflection)
+            let buf0 = reflection?.bindings.compactMap { $0 as? MTLBufferBinding }.first(where: { $0.index == 0 })
+            let size = buf0?.bufferDataSize ?? -1
+            let sizeOk = (size > 0 && size % 4 == 0) && (spec.expectedBuf0Size == nil || size == spec.expectedBuf0Size!)
+            check("Precompiled GPU pipeline '\(spec.name)'", sizeOk, "buf0=\(size)B")
         } else {
-            check("Precompiled GPU pipeline '\(k)'", false, "function missing")
+            check("Precompiled GPU pipeline '\(spec.name)'", false, "function missing")
         }
     }
 } catch {

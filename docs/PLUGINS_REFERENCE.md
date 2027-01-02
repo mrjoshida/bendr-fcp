@@ -167,7 +167,8 @@ Circuit-bent broadcast mixer transitions: 12 geometric wipes, slides, stretches,
 
 ### Parameters:
 - `abMix` (0..1, def 0.0): Transition progress fader between Source A and Source B.
-- `mixMode` (0..20, def 0.0): 0=Cross Dissolve, 1=H Wipe, 2=V Wipe, 3=Diag Wipe, 4=Box Wipe, 5=Circle Wipe, 6=H Split, 7=V Split, 8=Blinds H, 9=Blinds V, 10=Clock Wipe, 11=Checker Wipe, 12=Noise Wipe, 13-16=Slides, 17-20=Stretches.
+- `mixMode` (0..20, def 0.0): 0=Cross Dissolve, 1=H Wipe, 2=V Wipe, 3=Diag Wipe, 4=Box Wipe, 5=Circle Wipe, 6=H Split, 7=V Split, 8=Blinds V, 9=Blinds H, 10=Clock Wipe, 11=Diagonal Bars, 12=Blocks / Noise Wipe, 13-16=Slides (Right, Left, Up, Down), 17-20=Stretches (Right, Left, Up, Down).
+- `mixKey` (0..5, def 0): 0=Off, 1=Luma Key (White / Fixed), 2=Luma Key (Black / Fixed), 3=Chroma Key, 4=Luma Sweep (Bright First), 5=Luma Sweep (Dark First).
 - `mixBlend` (0..23, def 0): 24 hardware blend modes (Add, Multiply, Screen, Difference, Grain Extract, etc.).
 - `wipeBord` / `wipeBordCol` (0..1, def 0.0): Transition edge border highlight line and color palette.
 

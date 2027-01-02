@@ -24,18 +24,14 @@ echo "--- 2. Parameter Struct Memory Alignment & ABI Test ---"
 swift "$SCRIPT_DIR/test_struct_alignments.swift"
 echo ""
 
-# Step 3: Run Headless GPU Compute Tests (All 8 Core Shaders + v39 Functional Checks)
+# Step 3: Run Headless GPU Compute Tests (All 8 Core Shaders + v39/Transition Regressions)
 echo "--- 3. Live Metal GPU Compute & Pipeline Execution Test ---"
-swiftc -O "$SCRIPT_DIR/headless_render_test.swift" -o /tmp/bendr_headless_test
-/tmp/bendr_headless_test
-rm -f /tmp/bendr_headless_test
+swift "$SCRIPT_DIR/headless_render_test.swift"
 echo ""
 
 # Step 4: Run 1080p Visual Snapshot Verification
 echo "--- 4. 1080p Visual Snapshot & Functional Verification ---"
-swiftc -O "$SCRIPT_DIR/render_snapshots.swift" -o /tmp/bendr_snapshots_test
-/tmp/bendr_snapshots_test
-rm -f /tmp/bendr_snapshots_test
+swift "$SCRIPT_DIR/render_snapshots.swift"
 echo ""
 
 # Step 5: Generate Motion Templates

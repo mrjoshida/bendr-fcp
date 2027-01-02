@@ -1,5 +1,5 @@
 // BENDRTransitionFilter.swift: FxTileableEffect implementation for BENDR Transition
-// Supports stateless A/B blends/wipes/keyers/dirty mixer plus deterministic bounded-lookback melts.
+// Supports stateless A/B blends, wipes, keyers, dirty mixer, and deterministic bounded-lookback melts.
 
 import Foundation
 import FxPlug
@@ -7,8 +7,6 @@ import CoreMedia
 
 @objc(BENDRTransitionFilter)
 public class BENDRTransitionFilter: NSObject, FxTileableEffect {
-
-    static let maxLookbackFrames: Int = 12
 
     private let apiManager: PROAPIAccessing
 
@@ -21,7 +19,9 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
             kFxPropertyKey_MayRemapTime: true,
-            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.full.rawValue),
+            kFxPropertyKey_VariesWhenParamsAreStatic: true,
+            kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.scale.rawValue),
+            kFxPropertyKey_DesiredProcessingColorInfo: NSNumber(value: FxImageColorInfo.RGB_GAMMA_VIDEO.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }
@@ -35,10 +35,10 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         _ = parmsApi.addImageReference(
             withName: "Transition B",
             parameterID: TransitionParamID.transitionB.rawValue,
-            parameterFlags: 0
+            parameterFlags: FxParameterFlags.NOT_ANIMATABLE.rawValue
         )
 
-        // Group 1: Transition & Blend
+        // Group 1: Transition & Blend (labels aligned with bendr mix_strip.js & canonical bottom-left math)
         parmsApi.addPopupMenu(withName: "Transition Type", parameterID: TransitionParamID.mixMode.rawValue, defaultValue: 0, menuEntries: [
             "Cross Dissolve",
             "Horizontal Wipe",
@@ -48,17 +48,17 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
             "Circle Wipe",
             "Horizontal Split",
             "Vertical Split",
-            "Venetian Blinds H",
             "Venetian Blinds V",
+            "Venetian Blinds H",
             "Clock Wipe",
-            "Checker Wipe",
-            "Noise Wipe",
-            "Slide Left",
+            "Diagonal Bars",
+            "Blocks / Noise Wipe",
             "Slide Right",
+            "Slide Left",
             "Slide Up",
             "Slide Down",
-            "Stretch Left",
             "Stretch Right",
+            "Stretch Left",
             "Stretch Up",
             "Stretch Down"
         ], parameterFlags: 0)
@@ -92,14 +92,14 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         ], parameterFlags: 0)
         parmsApi.addIntSlider(withName: "Multi-Tiling", parameterID: TransitionParamID.wipeRep.rawValue, defaultValue: 1, parameterMin: 1, parameterMax: 4, sliderMin: 1, sliderMax: 4, delta: 1, parameterFlags: 0)
 
-        // Group 3: Keyer & Luma Sweep
+        // Group 3: Keyer & Luma Sweep (0..3 match BENDR v40 mixKey indices)
         parmsApi.addPopupMenu(withName: "Key Mode", parameterID: TransitionParamID.mixKey.rawValue, defaultValue: 0, menuEntries: [
             "Off",
-            "Luma Sweep (Bright First)",
-            "Luma Sweep (Dark First)",
             "Luma Key (White / Fixed)",
             "Luma Key (Black / Fixed)",
-            "Chroma Key"
+            "Chroma Key",
+            "Luma Sweep (Bright First)",
+            "Luma Sweep (Dark First)"
         ], parameterFlags: 0)
         parmsApi.addPopupMenu(withName: "Key Source", parameterID: TransitionParamID.mixKeySrc.rawValue, defaultValue: 0, menuEntries: [
             "Incoming (B)", "Outgoing (A)"
@@ -121,8 +121,8 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
             "Edge", "Frame", "Motion", "Meld", "Drip", "Bleed"
         ], parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Melt Amount", parameterID: TransitionParamID.edgeAmt.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 2.0, sliderMin: 0.0, sliderMax: 2.0, delta: 0.01, parameterFlags: 0)
-        parmsApi.addFloatSlider(withName: "Melt Hold", parameterID: TransitionParamID.edgeHold.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.5, sliderMin: 0.0, sliderMax: 1.5, delta: 0.01, parameterFlags: 0)
-        parmsApi.addFloatSlider(withName: "Melt Width", parameterID: TransitionParamID.edgeWidth.rawValue, defaultValue: 0.35, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Melt Hold", parameterID: TransitionParamID.edgeHold.rawValue, defaultValue: 0.6, parameterMin: 0.0, parameterMax: 1.5, sliderMin: 0.0, sliderMax: 1.5, delta: 0.01, parameterFlags: 0)
+        parmsApi.addFloatSlider(withName: "Melt Width", parameterID: TransitionParamID.edgeWidth.rawValue, defaultValue: 0.35, parameterMin: 0.0, parameterMax: 2.0, sliderMin: 0.0, sliderMax: 2.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Edge Creep", parameterID: TransitionParamID.edgeCreep.rawValue, defaultValue: 0.0, parameterMin: 0.0, parameterMax: 1.0, sliderMin: 0.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Melt Swirl / Angle", parameterID: TransitionParamID.edgeSwirl.rawValue, defaultValue: 0.0, parameterMin: -1.0, parameterMax: 1.0, sliderMin: -1.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
         parmsApi.addFloatSlider(withName: "Melt Zoom", parameterID: TransitionParamID.meltZoom.rawValue, defaultValue: 0.0, parameterMin: -1.0, parameterMax: 1.0, sliderMin: -1.0, sliderMax: 1.0, delta: 0.01, parameterFlags: 0)
@@ -222,18 +222,37 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
 
         let nowSec = CMTimeGetSeconds(renderTime)
         state.gpu.abMix = state.resolvedAbMix(atTimeSec: nowSec)
-        state.gpu.time = Float(nowSec.isFinite ? nowSec : 0.0)
+        state.gpu.time = state.localShaderTime(atTimeSec: nowSec)
 
         let p = state.gpu
+        let isFixedKey = p.mixKey > 0.5 && p.mixKey < 3.5
+        let isLumaSweep = p.mixKey > 3.5
         let isBoundaryPassthrough = state.gpu.abMix <= 0.0005
-            || (state.gpu.abMix >= 0.9995 && p.blendCurve < 0.5 && p.mixKey < 2.5 && p.mixKeyDens >= 0.999)
-        let needsHistory = !isBoundaryPassthrough && p.edgeAmt > 0.002 && (p.edgeHold > 0.002 || p.meltMode > 2.5)
-        if needsHistory && state.hasTiming && nowSec.isFinite {
-            let startSec = CMTimeGetSeconds(state.effectStartCMTime)
+            || (state.gpu.abMix >= 0.9995 && p.blendCurve < 0.5 && !isFixedKey && (!isLumaSweep || p.mixKeyDens >= 0.999))
+        let edgeHasSeam = (p.meltMode > 0.5) || (p.mixMode > 0.5) || (p.mixKey > 0.5)
+        let needsHistory = !isBoundaryPassthrough && edgeHasSeam && p.edgeAmt > 0.002 && p.edgeHold > 0.002
+
+        if needsHistory && nowSec.isFinite {
             let frameDurSec = CMTimeGetSeconds(state.frameDurationCMTime)
-            if frameDurSec.isFinite && frameDurSec > 1e-5 {
+            let maxSteps = TransitionState.effectiveMaxLookback(frameDurationSec: frameDurSec)
+            if state.hasTiming && frameDurSec.isFinite && frameDurSec > 1e-5 {
+                let startSec = CMTimeGetSeconds(state.effectStartCMTime)
                 let frameIdx = max(0, Int(floor((nowSec - startSec) / frameDurSec + 0.001)))
-                state.lookbackSteps = Int32(min(frameIdx, Self.maxLookbackFrames))
+                state.lookbackSteps = Int32(min(frameIdx, maxSteps))
+            } else if state.manualMode {
+                state.lookbackSteps = Int32(maxSteps)
+            }
+        }
+
+        // Sample keyframed manual progress across lookback steps so manual melts evolve cleanly
+        if state.manualMode && state.lookbackSteps > 0 {
+            let stepTimes = state.chronologicalStepTimes(endingAt: renderTime)
+            state.stepAbMix = stepTimes.map { sampleTime in
+                var val: Double = Double(state.manualAbMix)
+                if parmsApi.getFloatValue(&val, fromParameter: TransitionParamID.abMix.rawValue, at: sampleTime) {
+                    return Float(min(max(val, 0.0), 1.0))
+                }
+                return min(max(state.manualAbMix, 0.0), 1.0)
             }
         }
 
@@ -241,41 +260,94 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
     }
 
     public func scheduleInputs(_ outputImageTileRequests: AutoreleasingUnsafeMutablePointer<NSArray?>, withPluginState pluginState: Data?, at requestTime: CMTime) throws {
-        let state = pluginState.flatMap { try? TransitionState.decode(from: $0) }
-        let steps = Int(max(0, min(Int(state?.lookbackSteps ?? 0), Self.maxLookbackFrames)))
-        let frameDur = state?.frameDurationCMTime ?? CMTime(value: 1, timescale: 30)
-        let startT = state?.effectStartCMTime ?? CMTime.zero
-        let clampStart = state?.hasTiming ?? false
+        let state = pluginState.flatMap { try? TransitionState.decode(from: $0) } ?? TransitionState()
+        let stepTimes = state.chronologicalStepTimes(endingAt: requestTime)
 
         var requests: [FxImageTileRequest] = []
-        requests.reserveCapacity((steps + 1) * 2)
+        requests.reserveCapacity(stepTimes.count * 2)
 
-        // Emit chronologically from oldest lookback frame to requestTime
-        for s in 0...steps {
-            let stepsBack = steps - s
-            var sampleTime = (stepsBack == 0)
-                ? requestTime
-                : CMTimeSubtract(requestTime, CMTimeMultiply(frameDur, multiplier: Int32(stepsBack)))
-            if clampStart && CMTimeCompare(sampleTime, startT) < 0 {
-                sampleTime = startT
-            }
-
-            if let reqA = FxImageTileRequest(source: .effectClip, time: sampleTime, includeFilters: true, parameterID: 0) {
+        for sampleTime in stepTimes {
+            if let reqA = FxImageTileRequest(source: .effectClip, time: sampleTime, includeFilters: true, parameterID: 0),
+               let reqB = FxImageTileRequest(source: .parameter, time: sampleTime, includeFilters: true, parameterID: TransitionParamID.transitionB.rawValue) {
                 requests.append(reqA)
-            }
-            if let reqB = FxImageTileRequest(source: .parameter, time: sampleTime, includeFilters: true, parameterID: TransitionParamID.transitionB.rawValue) {
                 requests.append(reqB)
             }
         }
         outputImageTileRequests.pointee = requests as NSArray
     }
 
+    private static func hasNonEmptyBounds(_ tile: FxImageTile) -> Bool {
+        let b = tile.imagePixelBounds
+        return b.right > b.left && b.top > b.bottom
+    }
+
     public func destinationImageRect(_ destinationImageRect: UnsafeMutablePointer<FxRect>, sourceImages: [FxImageTile], destinationImage: FxImageTile, pluginState: Data?, at renderTime: CMTime) throws {
-        destinationImageRect.pointee = sourceImages.last(where: { $0.imageSource == .effectClip })?.imagePixelBounds ?? destinationImage.imagePixelBounds
+        let validA = sourceImages.last(where: {
+            $0.imageSource == .effectClip && $0.requestError == nil && Self.hasNonEmptyBounds($0)
+        })
+        let validB = sourceImages.last(where: {
+            $0.imageSource == .parameter
+                && $0.parameterID == TransitionParamID.transitionB.rawValue
+                && $0.requestError == nil
+                && Self.hasNonEmptyBounds($0)
+        })
+        destinationImageRect.pointee = validA?.imagePixelBounds ?? validB?.imagePixelBounds ?? destinationImage.imagePixelBounds
     }
 
     public func sourceTileRect(_ sourceTileRect: UnsafeMutablePointer<FxRect>, sourceImageIndex: UInt, sourceImages: [FxImageTile], destinationTileRect: FxRect, destinationImage: FxImageTile, pluginState: Data?, at renderTime: CMTime) throws {
-        sourceTileRect.pointee = destinationTileRect
+        let idx = Int(sourceImageIndex)
+        if idx >= 0 && idx < sourceImages.count {
+            sourceTileRect.pointee = sourceImages[idx].imagePixelBounds
+        } else {
+            sourceTileRect.pointee = destinationTileRect
+        }
+    }
+
+    private static func matchTiles(
+        in tiles: [FxImageTile],
+        stepTimes: [CMTime],
+        toleranceSec: Double
+    ) -> [FxImageTile?] {
+        let totalSteps = stepTimes.count
+        guard totalSteps > 0 else { return [] }
+        guard !tiles.isEmpty else { return Array(repeating: nil, count: totalSteps) }
+
+        var matched = Array<FxImageTile?>(repeating: nil, count: totalSteps)
+        var anyTimestampMatch = false
+
+        for (stepIndex, targetTime) in stepTimes.enumerated() {
+            if targetTime.isValid && !targetTime.isIndefinite {
+                let targetSec = CMTimeGetSeconds(targetTime)
+                var bestTile: FxImageTile?
+                var bestDelta = Double.greatestFiniteMagnitude
+                for tile in tiles {
+                    let mt = tile.mediaTime
+                    guard mt.isValid && !mt.isIndefinite else { continue }
+                    let delta = abs(CMTimeGetSeconds(mt) - targetSec)
+                    if delta <= toleranceSec && delta < bestDelta {
+                        bestDelta = delta
+                        bestTile = tile
+                    }
+                }
+                if let bestTile = bestTile {
+                    matched[stepIndex] = bestTile
+                    anyTimestampMatch = true
+                    continue
+                }
+            }
+
+            if tiles.count == totalSteps {
+                matched[stepIndex] = tiles[stepIndex]
+            }
+        }
+
+        // If mediaTime is offset/scaled relative to timeline requestTime and a historical
+        // tile errored out (1 < tiles.count < totalSteps), keep the latest valid tile for the current frame.
+        let lastIdx = totalSteps - 1
+        if matched[lastIdx] == nil && !anyTimestampMatch {
+            matched[lastIdx] = tiles.last
+        }
+        return matched
     }
 
     public func renderDestinationImage(_ destinationImage: FxImageTile, sourceImages: [FxImageTile], pluginState: Data?, at renderTime: CMTime) throws {
@@ -284,31 +356,29 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
             return
         }
 
-        let aTiles = sourceImages.filter { $0.imageSource == .effectClip }
+        let stepTimes = state.chronologicalStepTimes(endingAt: renderTime)
+        let frameDurSec = CMTimeGetSeconds(state.frameDurationCMTime)
+        let toleranceSec = max((frameDurSec.isFinite && frameDurSec > 0.0) ? (0.55 * frameDurSec) : 0.02, 1e-3)
+
+        let aTiles = sourceImages.filter { $0.imageSource == .effectClip && $0.requestError == nil }
         let bTiles = sourceImages.filter {
-            $0.imageSource == .parameter && $0.parameterID == TransitionParamID.transitionB.rawValue
+            $0.imageSource == .parameter
+                && $0.parameterID == TransitionParamID.transitionB.rawValue
+                && $0.requestError == nil
         }
 
-        let steps = Int(max(0, min(Int(state.lookbackSteps), Self.maxLookbackFrames)))
-        if steps > 0 && aTiles.count == steps + 1 && bTiles.count == steps + 1 {
-            let pairs = zip(aTiles, bTiles).map { ($0.0, $0.1) }
-            try BENDRTransitionRenderer.renderSequence(
-                destination: destinationImage,
-                pairs: pairs,
-                state: state,
-                renderTime: renderTime
-            )
-            return
-        }
+        let matchedA = Self.matchTiles(in: aTiles, stepTimes: stepTimes, toleranceSec: toleranceSec)
+        let matchedB = Self.matchTiles(in: bTiles, stepTimes: stepTimes, toleranceSec: toleranceSec)
 
-        guard let srcA = aTiles.last ?? sourceImages.first else {
-            return
+        var steps: [(tileA: FxImageTile?, tileB: FxImageTile?, time: CMTime)] = []
+        steps.reserveCapacity(stepTimes.count)
+        for (idx, t) in stepTimes.enumerated() {
+            steps.append((tileA: matchedA[idx], tileB: matchedB[idx], time: t))
         }
-        let srcB = bTiles.last ?? (sourceImages.count > 1 ? sourceImages.last! : srcA)
 
         try BENDRTransitionRenderer.renderSequence(
             destination: destinationImage,
-            pairs: [(srcA, srcB)],
+            steps: steps,
             state: state,
             renderTime: renderTime
         )

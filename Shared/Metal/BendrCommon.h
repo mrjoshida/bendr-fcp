@@ -82,7 +82,7 @@ inline float keyOf(float3 c, float mode, float hue, float th, float soft, float 
     } else {
         // Chroma key
         float3 yq = rgb2yiq(c);
-        float ang = atan2(yq.z, yq.y);
+        float ang = ((abs(yq.y) + abs(yq.z)) > 1e-12) ? atan2(yq.z, yq.y) : 0.0;
         float target = (hue * 2.0 - 1.0) * PI;
         float d = abs(atan2(sin(ang - target), cos(ang - target))) / PI;
         v = (1.0 - d) * smoothstep(0.02, 0.25, length(yq.yz));
