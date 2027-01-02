@@ -858,17 +858,29 @@ def install_templates(out_dir=None):
     effects_base.mkdir(parents=True, exist_ok=True)
     transitions_base.mkdir(parents=True, exist_ok=True)
 
-    # Remove stale templates for dropped plugins
-    for old_name in LEGACY_DROPPED_PLUGINS:
-        for old_path in [effects_base / "BENDR" / old_name, transitions_base / "BENDR" / old_name]:
-            if old_path.exists() and not old_path.is_symlink():
+    # Remove stale templates for dropped plugins (never traverse symlinks or non-directories)
+    for base in (effects_base, transitions_base):
+        if base.is_symlink():
+            continue
+        bendr_dir = base / "BENDR"
+        if bendr_dir.exists() and not bendr_dir.is_symlink() and bendr_dir.is_dir():
+            for old_name in LEGACY_DROPPED_PLUGINS:
+                old_path = bendr_dir / old_name
+                if old_path.exists() and not old_path.is_symlink() and old_path.is_dir():
+                    shutil.rmtree(old_path)
+        for old_cat in LEGACY_DROPPED_CATEGORIES:
+            old_path = base / old_cat
+            if old_path.exists() and not old_path.is_symlink() and old_path.is_dir():
                 shutil.rmtree(old_path)
-    for old_cat in LEGACY_DROPPED_CATEGORIES:
-        for old_path in [effects_base / old_cat, transitions_base / old_cat]:
-            if old_path.exists() and not old_path.is_symlink():
-                shutil.rmtree(old_path)
-    if (transitions_base / "BENDR").exists() and not any((transitions_base / "BENDR").iterdir()):
-        (transitions_base / "BENDR").rmdir()
+    trans_bendr = transitions_base / "BENDR"
+    if (
+        not transitions_base.is_symlink()
+        and trans_bendr.exists()
+        and not trans_bendr.is_symlink()
+        and trans_bendr.is_dir()
+        and not any(trans_bendr.iterdir())
+    ):
+        trans_bendr.rmdir()
 
     print("==================================================")
     print("🎬 Generating Final Cut Pro Motion Templates (BENDR)")

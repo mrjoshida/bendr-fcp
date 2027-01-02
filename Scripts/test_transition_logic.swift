@@ -122,6 +122,16 @@ let partialRaw = [
 let partialOut = TransitionStepAlignment.alignChannelSteps(rawTiles: partialRaw, stepTimes: stepTimes, toleranceSec: tol)
 expect(partialOut == [10, nil, 12, nil, 14], "alignChannelSteps: partial monotonic 1:1 without reuse", "\(partialOut)")
 
+// 5b. Omitted AND reordered partial slots (Rule 3 stably sorts by mediaTime)
+let reorderedRaw = [
+    TransitionTileCandidate(item: 14, mediaTime: makeFrame(14), hasError: false),
+    TransitionTileCandidate(item: 12, mediaTime: makeFrame(12), hasError: false),
+    TransitionTileCandidate(item: 10, mediaTime: makeFrame(10), hasError: false),
+    TransitionTileCandidate(item: 13, mediaTime: makeFrame(13), hasError: false),
+]
+let reorderedOut = TransitionStepAlignment.alignChannelSteps(rawTiles: reorderedRaw, stepTimes: stepTimes, toleranceSec: tol)
+expect(reorderedOut == [10, nil, 12, 13, 14], "alignChannelSteps: omitted + reordered slots still match", "\(reorderedOut)")
+
 // 6. Single collapsed valid tile fallback (e.g. host returns 1 frame with no error)
 let singleTile = [TransitionTileCandidate(item: 99, mediaTime: makeTime(10.0), hasError: false)]
 let singleOut = TransitionStepAlignment.alignChannelSteps(rawTiles: singleTile, stepTimes: stepTimes, toleranceSec: tol)
@@ -149,12 +159,16 @@ expect(st.resolvedAbMix(atTimeSec: -1.0 / 24.0) == 0.0, "TransitionState.resolve
 expect(st.resolvedAbMix(atTimeSec: 10.0 / 24.0) == 1.0, "TransitionState.resolvedAbMix clamps >= end to 1")
 var curvesOk = true
 for c in Int32(0)...Int32(4) {
-    let e0 = TransitionState.applyEase(0.0, curve: c)
-    let e1 = TransitionState.applyEase(1.0, curve: c)
-    let eHalf = TransitionState.applyEase(0.5, curve: c)
-    if abs(e0) > 1e-6 || abs(e1 - 1.0) > 1e-6 || eHalf <= 0.0 || eHalf >= 1.0 { curvesOk = false }
+    var prev = TransitionState.applyEase(0.0, curve: c)
+    if abs(prev) > 1e-6 { curvesOk = false }
+    for step in 1...20 {
+        let cur = TransitionState.applyEase(Double(step) / 20.0, curve: c)
+        if cur < prev - 1e-9 || cur < -1e-6 || cur > 1.0 + 1e-6 { curvesOk = false }
+        prev = cur
+    }
+    if abs(prev - 1.0) > 1e-6 { curvesOk = false }
 }
-expect(curvesOk, "TransitionState.applyEase endpoints & monotonicity for curves 0..4")
+expect(curvesOk, "TransitionState.applyEase endpoints & 21-point monotonicity for curves 0..4")
 
 st.manualMode = true; st.manualAbMix = 0.73
 expect(abs(st.resolvedAbMix(atTimeSec: 0.0) - 0.73) < 1e-5, "TransitionState.resolvedAbMix honors manualMode")
@@ -166,9 +180,11 @@ expect(tLocalTimed >= 0.0 && tLocalTimed < 256.0 && abs(tLocalTimed - 44.5) < 1e
 st.hasTiming = false
 let tLocalUntimed = st.localShaderTime(atTimeSec: 3600.0)
 let tLocalNeg = st.localShaderTime(atTimeSec: -1.0 / 30.0)
+let tLocalTinyNeg = st.localShaderTime(atTimeSec: -1e-8)
 let tLocalNaN = st.localShaderTime(atTimeSec: .nan)
 expect(tLocalUntimed >= 0.0 && tLocalUntimed < 256.0 && abs(tLocalUntimed - 16.0) < 1e-4, "TransitionState.localShaderTime wraps untimed 3600s in [0,256)", "\(tLocalUntimed)")
 expect(tLocalNeg >= 0.0 && tLocalNeg < 256.0, "TransitionState.localShaderTime wraps negative lookback in [0,256)", "\(tLocalNeg)")
+expect(tLocalTinyNeg >= 0.0 && tLocalTinyNeg < 256.0, "TransitionState.localShaderTime wraps tiny negative strictly inside [0,256)", "\(tLocalTinyNeg)")
 expect(tLocalNaN == 0.0, "TransitionState.localShaderTime guards NaN")
 
 expect(TransitionState.effectiveMaxLookback(frameDurationSec: 1.0/24.0) == 12, "effectiveMaxLookback 24fps == 12")
@@ -206,7 +222,7 @@ if let device = MTLCreateSystemDefaultDevice() {
     if let ro = pool.acquire(device: device, width: 64, height: 64, format: .rgba16Float, usage: [.shaderRead]) {
         pool.release(ro)
         let rw = pool.acquire(device: device, width: 64, height: 64, format: .rgba16Float, usage: [.shaderRead, .shaderWrite])
-        expect(rw !== ro && pool.count == 1, "BendrTexturePool enforces usage.isSuperset")
+        expect(rw != nil && rw !== ro && pool.count == 1, "BendrTexturePool enforces usage.isSuperset")
     }
     pool.drain()
 

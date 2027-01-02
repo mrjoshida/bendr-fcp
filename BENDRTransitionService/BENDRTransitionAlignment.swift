@@ -60,6 +60,22 @@ enum TransitionStepAlignment {
         }
 
         // Rule 3: Strict 1-to-1 monotonic timestamp matching (no tile reuse across steps).
+        // Sort validTiles stably by finite mediaTime so omitted-and-reordered host responses stay matched.
+        let sortedValid = validTiles.enumerated().sorted { lhs, rhs in
+            let lmt = lhs.element.mediaTime
+            let rmt = rhs.element.mediaTime
+            let lOk = lmt.isValid && !lmt.isIndefinite && CMTimeGetSeconds(lmt).isFinite
+            let rOk = rmt.isValid && !rmt.isIndefinite && CMTimeGetSeconds(rmt).isFinite
+            if lOk && rOk {
+                let ls = CMTimeGetSeconds(lmt)
+                let rs = CMTimeGetSeconds(rmt)
+                if ls != rs { return ls < rs }
+                return lhs.offset < rhs.offset
+            }
+            if lOk != rOk { return lOk }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+
         var matched = Array<T?>(repeating: nil, count: totalSteps)
         var anyTimestampMatch = false
         var nextMinIdx = 0
@@ -68,12 +84,12 @@ enum TransitionStepAlignment {
             guard targetTime.isValid && !targetTime.isIndefinite else { continue }
             let targetSec = CMTimeGetSeconds(targetTime)
             guard targetSec.isFinite else { continue }
-            guard nextMinIdx < validTiles.count else { break }
+            guard nextMinIdx < sortedValid.count else { break }
 
             var bestIdx: Int?
             var bestDelta = Double.greatestFiniteMagnitude
-            for j in nextMinIdx..<validTiles.count {
-                let mt = validTiles[j].mediaTime
+            for j in nextMinIdx..<sortedValid.count {
+                let mt = sortedValid[j].mediaTime
                 guard mt.isValid && !mt.isIndefinite else { continue }
                 let sec = CMTimeGetSeconds(mt)
                 guard sec.isFinite else { continue }
@@ -84,7 +100,7 @@ enum TransitionStepAlignment {
                 }
             }
             if let chosen = bestIdx {
-                matched[stepIndex] = validTiles[chosen].item
+                matched[stepIndex] = sortedValid[chosen].item
                 nextMinIdx = chosen + 1
                 anyTimestampMatch = true
             }

@@ -1032,14 +1032,24 @@ for tick in 0..<12 {
         if diff > 1.0 { localDirtFired = true; break }
     }
 }
-func probeDirtyNoiseVariance(baseTime: Float, simRes: SIMD2<Float> = SIMD2<Float>(Float(texWidth), Float(texHeight))) -> Double {
-    guard let flatTex = device.makeTexture(descriptor: texDesc) else { return 0.0 }
+struct DirtyNoiseProbeResult {
+    let maxVar: Double
+    let uniqueSignTicks: Int
+    let maxUniqueBytes: Int
+    let passed: Bool
+}
+func probeDirtyNoise(baseTime: Float, simRes: SIMD2<Float> = SIMD2<Float>(Float(texWidth), Float(texHeight))) -> DirtyNoiseProbeResult {
+    guard let flatTex = device.makeTexture(descriptor: texDesc) else {
+        return DirtyNoiseProbeResult(maxVar: 0, uniqueSignTicks: 0, maxUniqueBytes: 0, passed: false)
+    }
     var flatPx = [UInt8](repeating: 128, count: texWidth * texHeight * 4)
     for i in stride(from: 3, to: flatPx.count, by: 4) { flatPx[i] = 255 }
     flatTex.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: flatPx, bytesPerRow: texWidth * 4)
 
     let dr: Float = 0.5 + 1.0 * 15.0
     var maxVar = 0.0
+    var signVectors = Set<[Bool]>()
+    var maxUniqueBytes = 0
     for tick in 0..<16 {
         var pNoise = TestTransitionParams()
         pNoise.abMix = 0.5; pNoise.mixDirt = 0.85; pNoise.mixDirtRate = 1.0; pNoise.mixDirtNoise = 0.8
@@ -1048,92 +1058,186 @@ func probeDirtyNoiseVariance(baseTime: Float, simRes: SIMD2<Float> = SIMD2<Float
         pNoise.time = baseTime + Float(tick) / dr + 0.002
         if runTransitionStep(inA: flatTex, inB: flatTex, prev: flatTex, out: dstTex, params: &pNoise) {
             let px = readPixels(dstTex)
-            // Measure pure grain variance on flat gray (zero knock/cut/drop and desaturation is a no-op)
+            // Measure spatial variance, unique quantized byte levels, and temporal sign-bit patterns on flat gray
             var sum = 0.0, sumSq = 0.0, n = 0.0
+            var signs: [Bool] = []
+            var uniqueVals = Set<UInt8>()
             let y = texHeight / 2
             for x in stride(from: 0, to: texWidth, by: 3) {
-                let i = (y * texWidth + x) * 4
-                let v = Double(px[i]) - 128.0
+                let b = px[(y * texWidth + x) * 4]
+                let v = Double(b) - 128.0
                 sum += v; sumSq += v * v; n += 1.0
+                signs.append(b > 128)
+                uniqueVals.insert(b)
             }
             let mean = sum / n
             let variance = max(0.0, sumSq / n - mean * mean)
             if variance > maxVar { maxVar = variance }
+            if variance > 4.0 {
+                signVectors.insert(signs)
+                if uniqueVals.count > maxUniqueBytes { maxUniqueBytes = uniqueVals.count }
+            }
         }
     }
-    return maxVar
+    let ok = maxVar > 4.0 && signVectors.count >= 2 && maxUniqueBytes >= 16
+    return DirtyNoiseProbeResult(maxVar: maxVar, uniqueSignTicks: signVectors.count, maxUniqueBytes: maxUniqueBytes, passed: ok)
 }
-let var528 = probeDirtyNoiseVariance(baseTime: 528.0)
-let var1024 = probeDirtyNoiseVariance(baseTime: 1023.967)
-let var4K = probeDirtyNoiseVariance(baseTime: 528.0, simRes: SIMD2<Float>(3840, 2160))
-let var8K = probeDirtyNoiseVariance(baseTime: 528.0, simRes: SIMD2<Float>(7680, 4320))
-if localDirtFired && var528 > 4.0 && var1024 > 4.0 && var4K > 4.0 && var8K > 4.0 {
-    print("  ✅ bendrTransition Dirty Mixer & folded noise live on flat gray (max=\(String(format: "%.2f", localDirtMax)), var528=\(String(format: "%.1f", var528)), var1024=\(String(format: "%.1f", var1024)), var4K=\(String(format: "%.1f", var4K)), var8K=\(String(format: "%.1f", var8K)))")
+func probeDirtyNoise8KStrip(baseTime: Float) -> DirtyNoiseProbeResult {
+    let stripW = 7680
+    let stripDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: stripW, height: 1, mipmapped: false)
+    stripDesc.usage = [.shaderRead, .shaderWrite]
+    guard let flatStrip = device.makeTexture(descriptor: stripDesc),
+          let outStrip = device.makeTexture(descriptor: stripDesc),
+          let fn = library.makeFunction(name: "bendrTransition"),
+          let pipe = try? device.makeComputePipelineState(function: fn) else {
+        return DirtyNoiseProbeResult(maxVar: 0, uniqueSignTicks: 0, maxUniqueBytes: 0, passed: false)
+    }
+    var flatPx = [UInt8](repeating: 128, count: stripW * 4)
+    for i in stride(from: 3, to: flatPx.count, by: 4) { flatPx[i] = 255 }
+    flatStrip.replace(region: MTLRegionMake2D(0, 0, stripW, 1), mipmapLevel: 0, withBytes: flatPx, bytesPerRow: stripW * 4)
+
+    let dr: Float = 0.5 + 1.0 * 15.0
+    var maxVar = 0.0
+    var signVectors = Set<[Bool]>()
+    var maxUniqueBytes = 0
+    var row = [UInt8](repeating: 0, count: stripW * 4)
+    for tick in 0..<16 {
+        var pNoise = TestTransitionParams()
+        pNoise.abMix = 0.5; pNoise.mixDirt = 0.85; pNoise.mixDirtRate = 1.0; pNoise.mixDirtNoise = 0.8
+        pNoise.mixDirtKnock = 0.0; pNoise.mixDirtCut = 0.0; pNoise.mixDirtDrop = 0.0
+        pNoise.res = SIMD2<Float>(Float(stripW), 1.0)
+        pNoise.time = baseTime + Float(tick) / dr + 0.002
+        guard let cb = commandQueue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else {
+            return DirtyNoiseProbeResult(maxVar: 0, uniqueSignTicks: 0, maxUniqueBytes: 0, passed: false)
+        }
+        enc.setComputePipelineState(pipe)
+        enc.setTexture(flatStrip, index: 0); enc.setTexture(flatStrip, index: 1)
+        enc.setTexture(flatStrip, index: 2); enc.setTexture(outStrip, index: 3)
+        enc.setBytes(&pNoise, length: MemoryLayout<TestTransitionParams>.stride, index: 0)
+        enc.dispatchThreads(MTLSize(width: stripW, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1))
+        enc.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+        if cb.error != nil {
+            return DirtyNoiseProbeResult(maxVar: 0, uniqueSignTicks: 0, maxUniqueBytes: 0, passed: false)
+        }
+        outStrip.getBytes(&row, bytesPerRow: stripW * 4, from: MTLRegionMake2D(0, 0, stripW, 1), mipmapLevel: 0)
+        var sum = 0.0, sumSq = 0.0, n = 0.0
+        var signs: [Bool] = []
+        var uniqueVals = Set<UInt8>()
+        for x in stride(from: 7424, to: stripW, by: 3) {
+            let b = row[x * 4]
+            let v = Double(b) - 128.0
+            sum += v; sumSq += v * v; n += 1.0
+            signs.append(b > 128)
+            uniqueVals.insert(b)
+        }
+        let mean = sum / n
+        let variance = max(0.0, sumSq / n - mean * mean)
+        if variance > maxVar { maxVar = variance }
+        if variance > 4.0 {
+            signVectors.insert(signs)
+            if uniqueVals.count > maxUniqueBytes { maxUniqueBytes = uniqueVals.count }
+        }
+    }
+    let ok = maxVar > 4.0 && signVectors.count >= 2 && maxUniqueBytes >= 16
+    return DirtyNoiseProbeResult(maxVar: maxVar, uniqueSignTicks: signVectors.count, maxUniqueBytes: maxUniqueBytes, passed: ok)
+}
+let n528 = probeDirtyNoise(baseTime: 528.0)
+let n1024 = probeDirtyNoise(baseTime: 1023.967)
+let n4K = probeDirtyNoise(baseTime: 528.0, simRes: SIMD2<Float>(3840, 2160))
+let n8K = probeDirtyNoise(baseTime: 528.0, simRes: SIMD2<Float>(7680, 4320))
+let n8KStrip = probeDirtyNoise8KStrip(baseTime: 528.0)
+let noiseAllOk = localDirtFired && n528.passed && n1024.passed && n4K.passed && n8K.passed && n8KStrip.passed
+let noiseDetail = String(
+    format: "max=%.2f, 528=(v=%.0f,t=%d,u=%d), 1024=(v=%.0f,t=%d,u=%d), 4K=(v=%.0f,t=%d,u=%d), 8K=(v=%.0f,t=%d,u=%d), 8Kx=(v=%.0f,t=%d,u=%d)",
+    localDirtMax,
+    n528.maxVar, n528.uniqueSignTicks, n528.maxUniqueBytes,
+    n1024.maxVar, n1024.uniqueSignTicks, n1024.maxUniqueBytes,
+    n4K.maxVar, n4K.uniqueSignTicks, n4K.maxUniqueBytes,
+    n8K.maxVar, n8K.uniqueSignTicks, n8K.maxUniqueBytes,
+    n8KStrip.maxVar, n8KStrip.uniqueSignTicks, n8KStrip.maxUniqueBytes
+)
+if noiseAllOk {
+    print("  ✅ bendrTransition Dirty Mixer & folded noise live temporally/spatially (\(noiseDetail))")
     passCount += 1
 } else {
-    print("  ❌ bendrTransition Dirty Mixer / noise collapsed (fired=\(localDirtFired), max=\(String(format: "%.2f", localDirtMax)), var528=\(String(format: "%.1f", var528)), var1024=\(String(format: "%.1f", var1024)), var4K=\(String(format: "%.1f", var4K)), var8K=\(String(format: "%.1f", var8K)))")
+    print("  ❌ bendrTransition Dirty Mixer / noise collapsed (fired=\(localDirtFired), \(noiseDetail))")
     failCount += 1
 }
 
-// 15. C1 feathered-alpha continuity regression (RGBA16F): no 2x cliff between ab=0 and ab=1/255
-let f16TinyDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 16, height: 16, mipmapped: false)
-f16TinyDesc.usage = [.shaderRead, .shaderWrite]
-if let tA = device.makeTexture(descriptor: f16TinyDesc),
-   let tB0 = device.makeTexture(descriptor: f16TinyDesc),
-   let tB1 = device.makeTexture(descriptor: f16TinyDesc),
-   let tOut0 = device.makeTexture(descriptor: f16TinyDesc),
-   let tOut1 = device.makeTexture(descriptor: f16TinyDesc),
+// 15. C1 feathered-alpha continuity regression (RGBA32F): both A and B feathered + 1e-5 boundary step
+let f32TinyDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba32Float, width: 4, height: 4, mipmapped: false)
+f32TinyDesc.usage = [.shaderRead, .shaderWrite]
+if let tSolid = device.makeTexture(descriptor: f32TinyDesc),
+   let tFeather = device.makeTexture(descriptor: f32TinyDesc),
+   let tOut = device.makeTexture(descriptor: f32TinyDesc),
    let fn = library.makeFunction(name: "bendrTransition"),
    let pipe = try? device.makeComputePipelineState(function: fn) {
-    var pxA = [Float16](repeating: 0, count: 16 * 16 * 4)
-    let pxB0 = [Float16](repeating: 0, count: 16 * 16 * 4)
-    var pxB1 = [Float16](repeating: 0, count: 16 * 16 * 4)
-    let epsA = Float16(1.0 / 255.0)
-    for i in stride(from: 0, to: pxA.count, by: 4) {
-        pxA[i] = 1.0; pxA[i + 3] = 1.0
-        pxB1[i + 1] = epsA; pxB1[i + 3] = epsA
+    func fillTex(_ tex: MTLTexture, r: Float, g: Float, b: Float, a: Float) {
+        var px = [Float](repeating: 0, count: 4 * 4 * 4)
+        for i in stride(from: 0, to: px.count, by: 4) {
+            px[i] = r; px[i + 1] = g; px[i + 2] = b; px[i + 3] = a
+        }
+        tex.replace(region: MTLRegionMake2D(0, 0, 4, 4), mipmapLevel: 0, withBytes: px, bytesPerRow: 4 * 16)
     }
-    tA.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: &pxA, bytesPerRow: 16 * 8)
-    tB0.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: pxB0, bytesPerRow: 16 * 8)
-    tB1.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: &pxB1, bytesPerRow: 16 * 8)
-
     var maxCliff: Float = 0.0
+    var maxEpsStep: Float = 0.0
     var premulBad = 0
     var cbErrors = 0
+    let epsAlphas: [Float] = [0.0, 5e-6, 1e-5, 1.001e-5, 2e-5]
     for mode in [1, 4, 5, 9] {
         var p = TestTransitionParams()
-        p.abMix = 0.5; p.mixBlend = Float(mode); p.blendCurve = 0.0; p.res = SIMD2<Float>(16, 16)
-        func evalTex(_ tb: MTLTexture, _ out: MTLTexture) -> [Float16] {
-            var res = [Float16](repeating: 0, count: 16 * 16 * 4)
-            if let cb = commandQueue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() {
-                enc.setComputePipelineState(pipe)
-                enc.setTexture(tA, index: 0); enc.setTexture(tb, index: 1); enc.setTexture(tA, index: 2); enc.setTexture(out, index: 3)
-                enc.setBytes(&p, length: MemoryLayout<TestTransitionParams>.stride, index: 0)
-                enc.dispatchThreadgroups(MTLSize(width: 2, height: 2, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
-                enc.endEncoding(); cb.commit(); cb.waitUntilCompleted()
-                if cb.error != nil { cbErrors += 1 }
-                out.getBytes(&res, bytesPerRow: 16 * 8, from: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0)
+        p.abMix = 0.5; p.mixBlend = Float(mode); p.blendCurve = 0.0; p.res = SIMD2<Float>(4, 4)
+        func evalPair(swapAB: Bool, alpha: Float) -> [Float] {
+            fillTex(tSolid, r: swapAB ? 0.0 : 1.0, g: swapAB ? 1.0 : 0.0, b: 0.0, a: 1.0)
+            fillTex(tFeather, r: swapAB ? alpha : 0.0, g: swapAB ? 0.0 : alpha, b: 0.0, a: alpha)
+            var res = [Float](repeating: 0, count: 4)
+            guard let cb = commandQueue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() else {
+                cbErrors += 1
+                return res
             }
+            enc.setComputePipelineState(pipe)
+            enc.setTexture(swapAB ? tFeather : tSolid, index: 0)
+            enc.setTexture(swapAB ? tSolid : tFeather, index: 1)
+            enc.setTexture(swapAB ? tFeather : tSolid, index: 2)
+            enc.setTexture(tOut, index: 3)
+            enc.setBytes(&p, length: MemoryLayout<TestTransitionParams>.stride, index: 0)
+            enc.dispatchThreads(MTLSize(width: 4, height: 4, depth: 1), threadsPerThreadgroup: MTLSize(width: 4, height: 4, depth: 1))
+            enc.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+            if cb.error != nil { cbErrors += 1 }
+            tOut.getBytes(&res, bytesPerRow: 4 * 16, from: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0)
             return res
         }
-        let o0 = evalTex(tB0, tOut0)
-        let o1 = evalTex(tB1, tOut1)
-        for c in 0..<4 {
-            let d = abs(Float(o1[c]) - Float(o0[c]))
-            if d > maxCliff { maxCliff = d }
-        }
-        let a1 = Float(o1[3])
-        if Float(o1[0]) > a1 + 1e-4 || Float(o1[1]) > a1 + 1e-4 || Float(o1[2]) > a1 + 1e-4 {
-            premulBad += 1
+        for swapAB in [false, true] {
+            let o0 = evalPair(swapAB: swapAB, alpha: 0.0)
+            let o1 = evalPair(swapAB: swapAB, alpha: 1.0 / 255.0)
+            for c in 0..<4 {
+                let d = abs(o1[c] - o0[c])
+                if d.isNaN || d > maxCliff { maxCliff = d.isNaN ? .infinity : d }
+            }
+            if o1[0] > o1[3] + 1e-4 || o1[1] > o1[3] + 1e-4 || o1[2] > o1[3] + 1e-4 {
+                premulBad += 1
+            }
+            var prev = o0
+            for a in epsAlphas.dropFirst() {
+                let cur = evalPair(swapAB: swapAB, alpha: a)
+                for c in 0..<4 {
+                    let d = abs(cur[c] - prev[c])
+                    if d.isNaN || d > maxEpsStep { maxEpsStep = d.isNaN ? .infinity : d }
+                }
+                prev = cur
+            }
         }
     }
-    if maxCliff < 0.02 && premulBad == 0 && cbErrors == 0 {
-        print("  ✅ bendrTransition feathered alpha continuity C0 across modes [1,4,5,9] (maxDiff=\(String(format: "%.5f", maxCliff)), premulBad=\(premulBad))")
+    if maxCliff < 0.02 && maxEpsStep < 1e-4 && premulBad == 0 && cbErrors == 0 {
+        print("  ✅ bendrTransition feathered alpha continuity C0 A/B across modes [1,4,5,9] (maxDiff=\(String(format: "%.5f", maxCliff)), maxEps=\(String(format: "%.6f", maxEpsStep)), premulBad=\(premulBad))")
         passCount += 1
     } else {
-        print("  ❌ bendrTransition feathered alpha halo cliff detected (maxDiff=\(String(format: "%.5f", maxCliff)), premulBad=\(premulBad), cbErrors=\(cbErrors))")
+        print("  ❌ bendrTransition feathered alpha halo cliff detected (maxDiff=\(String(format: "%.5f", maxCliff)), maxEps=\(String(format: "%.6f", maxEpsStep)), premulBad=\(premulBad), cbErrors=\(cbErrors))")
         failCount += 1
     }
+} else {
+    print("  ❌ bendrTransition feathered alpha test setup failed (texture/pipeline nil)")
+    failCount += 1
 }
 
 // 16. Mixed-origin 4-step BLEED melt parity (hasPrev=1 on steps 1..3)
@@ -1183,6 +1287,9 @@ if let p0 = device.makeTexture(descriptor: texDesc),
         print("  ❌ bendrTransition 4-step mixed-origin BLEED melt drifted (allOk=\(allOk), diff=\(String(format: "%.4f", meltDiff)))")
         failCount += 1
     }
+} else {
+    print("  ❌ bendrTransition 4-step mixed-origin BLEED melt test setup failed (texture nil)")
+    failCount += 1
 }
 
 print("==================================================")
