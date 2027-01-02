@@ -1323,6 +1323,98 @@ if let p0 = device.makeTexture(descriptor: texDesc),
     failCount += 1
 }
 
+// 17. Smooth dark-to-bright 24-frame melt taper regression (blendCurve=0 vs Mixer Hold blendCurve=1)
+if let darkA = device.makeTexture(descriptor: texDesc),
+   let brightB = device.makeTexture(descriptor: texDesc),
+   let mPing = device.makeTexture(descriptor: texDesc),
+   let mPong = device.makeTexture(descriptor: texDesc) {
+    var darkPx = [UInt8](repeating: 20, count: texWidth * texHeight * 4)
+    var brightPx = [UInt8](repeating: 220, count: texWidth * texHeight * 4)
+    for i in stride(from: 3, to: darkPx.count, by: 4) { darkPx[i] = 255; brightPx[i] = 255 }
+    darkA.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: darkPx, bytesPerRow: texWidth * 4)
+    brightB.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: brightPx, bytesPerRow: texWidth * 4)
+
+    func meanLumaByte(_ px: [UInt8]) -> Double {
+        var sum = 0.0
+        let count = texWidth * texHeight
+        for i in stride(from: 0, to: px.count, by: 4) {
+            sum += (Double(px[i]) + Double(px[i + 1]) + Double(px[i + 2])) / 3.0
+        }
+        return sum / Double(max(count, 1))
+    }
+
+    func runMeltCurve(
+        meltMode: Float,
+        edgeAmt: Float,
+        edgeHold: Float,
+        edgeWidth: Float,
+        mixBlend: Float,
+        blendCurve: Float
+    ) -> [Double] {
+        var means: [Double] = []
+        means.reserveCapacity(24)
+        for s in 0..<24 {
+            let rawT = Double(s + 1) / 25.0
+            let eased = rawT * rawT * (3.0 - 2.0 * rawT)
+            var p = TestTransitionParams()
+            p.abMix = Float(eased)
+            p.time = Float(s) / 24.0
+            p.mixMode = 0.0
+            p.mixBlend = mixBlend
+            p.blendCurve = blendCurve
+            p.meltMode = meltMode
+            p.edgeAmt = edgeAmt
+            p.edgeHold = edgeHold
+            p.edgeWidth = edgeWidth
+            p.hasPrev = (s == 0) ? 0.0 : 1.0
+            let prevT: MTLTexture = (s == 0) ? darkA : ((s % 2 == 1) ? mPing : mPong)
+            let outT: MTLTexture = (s % 2 == 0) ? mPing : mPong
+            _ = runTransitionStep(inA: darkA, inB: brightB, prev: prevT, out: outT, params: &p)
+            means.append(meanLumaByte(readPixels(outT)))
+        }
+        return means
+    }
+
+    let cases: [(String, Float, Float, Float, Float, Float)] = [
+        ("DRIP", 4.0, 1.0, 0.82, 0.45, 0.0),
+        ("MELD", 3.0, 0.95, 0.80, 0.40, 0.0),
+        ("SPIRAL", 1.0, 0.85, 0.82, 0.35, 5.0),
+    ]
+    var allSmooth = true
+    var details: [String] = []
+    for (label, mode, amt, hold, width, blend) in cases {
+        let curve = runMeltCurve(meltMode: mode, edgeAmt: amt, edgeHold: hold, edgeWidth: width, mixBlend: blend, blendCurve: 0.0)
+        var maxLateJump = 0.0
+        for i in 18..<23 {
+            let d = abs(curve[i + 1] - curve[i])
+            if d > maxLateJump { maxLateJump = d }
+        }
+        let endJump = abs(220.0 - curve[23])
+        if endJump > maxLateJump { maxLateJump = endJump }
+        let startErr = abs(curve[0] - 20.0)
+        let ok = (maxLateJump < 45.0) && (endJump < 12.0) && (startErr < 12.0)
+        if !ok { allSmooth = false }
+        details.append(String(format: "%@(f0=%.1f,f18=%.1f,f23=%.1f,lateJump=%.1f)", label, curve[0], curve[18], curve[23], maxLateJump))
+    }
+
+    let dripTrans = runMeltCurve(meltMode: 4.0, edgeAmt: 1.0, edgeHold: 0.82, edgeWidth: 0.45, mixBlend: 0.0, blendCurve: 0.0)
+    let dripHold = runMeltCurve(meltMode: 4.0, edgeAmt: 1.0, edgeHold: 0.82, edgeWidth: 0.45, mixBlend: 0.0, blendCurve: 1.0)
+    let holdDiff18 = abs(dripTrans[18] - dripHold[18])
+    let holdPreserved = (dripHold[18] < dripTrans[18] - 20.0)
+    details.append(String(format: "DRIP_hold18=%.1f(delta=%.1f)", dripHold[18], holdDiff18))
+
+    if allSmooth && holdPreserved {
+        print("  ✅ bendrTransition melt taper smooth & Mixer Hold preserved (\(details.joined(separator: ", ")))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition melt taper regression (allSmooth=\(allSmooth), holdPreserved=\(holdPreserved), \(details.joined(separator: ", ")))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrTransition melt taper test setup failed (texture nil)")
+    failCount += 1
+}
+
 print("==================================================")
 print("GPU Compute Test Result: \(passCount) passed, \(failCount) failed")
 print("==================================================")

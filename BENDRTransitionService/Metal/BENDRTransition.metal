@@ -258,9 +258,14 @@ inline float4 applyMelt(
         return float4(src, curAlpha);
     }
 
-    float meltEnv = (p.blendCurve < 0.5)
-        ? (smoothstep(0.0, 0.08, t) * smoothstep(0.0, 0.08, 1.0 - t))
-        : 1.0;
+    float meltEnv = 1.0;
+    if (p.blendCurve < 0.5) {
+        float fadeIn = smoothstep(0.0, 0.10, t);
+        float fadeOut = (p.meltMode > 4.5)
+            ? smoothstep(0.0, 0.08, 1.0 - t)
+            : smoothstep(0.0, 0.40, 1.0 - t);
+        meltEnv = fadeIn * fadeOut;
+    }
     if (meltEnv <= 0.0005) {
         return float4(src, curAlpha);
     }
@@ -554,18 +559,26 @@ kernel void bendrTransition(
 
     if (p.meltMode > 2.5 && p.hasPrev > 0.5 && p.edgeAmt > 0.002) {
         float amt = clamp(p.edgeAmt, 0.0, 2.0);
-        float gt = smoothstep(0.0, 0.10, t) * smoothstep(0.0, 0.10, 1.0 - t);
+        bool isTransitionCurve = (p.blendCurve < 0.5);
+        float gt = isTransitionCurve
+            ? (smoothstep(0.0, 0.10, t) * smoothstep(0.0, 0.35, 1.0 - t))
+            : (smoothstep(0.0, 0.10, t) * smoothstep(0.0, 0.10, 1.0 - t));
         float ro = p.edgeSwirl * 0.10;
         float zo = 1.0 - p.meltZoom * 0.05;
         float2 cc = (uv - 0.5) * float2(outA, 1.0);
         cc = float2(cos(ro) * cc.x - sin(ro) * cc.y, sin(ro) * cc.x + cos(ro) * cc.y) * zo;
         float2 puv = clamp(cc / float2(outA, 1.0) + 0.5, 0.0, 1.0);
-        float pl = luma(unpremul(prevTex.sample(smp, toTexUV(puv, p.flipYPrev))));
+        float3 prevRGB = unpremul(prevTex.sample(smp, toTexUV(puv, p.flipYPrev)));
+        float pl = isTransitionCurve ? clamp(luma(clamp(prevRGB, 0.0, 1.0)), 0.0, 1.0) : luma(prevRGB);
         float sft = max(0.02, 0.34 - p.edgeWidth * 0.30);
 
         if (p.meltMode < 3.5) {
             // MELD: last frame luminance drives wipe islands
-            float mm2 = clamp((m + (pl - 0.5) * amt * 1.5 - 0.5) / sft + 0.5, 0.0, 1.0);
+            float k = isTransitionCurve ? 0.95 : 1.5;
+            float sftEff = isTransitionCurve ? max(sft, 0.36 + 0.18 * amt) : sft;
+            float pad = 0.5 * amt * k + 0.5 * sftEff;
+            float mBase = isTransitionCurve ? mix(0.5 - pad, 0.5 + pad, m) : m;
+            float mm2 = clamp((mBase + (pl - 0.5) * amt * k - 0.5) / sftEff + 0.5, 0.0, 1.0);
             m = mix(m, mm2, gt);
         } else if (p.meltMode < 4.5) {
             // DRIP: directional max-luma smear along SWIRL angle (0 = downward in canonical bottom-left UV)
@@ -574,9 +587,15 @@ kernel void bendrTransition(
             float acc = pl;
             for (int i = 1; i <= 6; i++) {
                 float2 su = clamp(puv - dir * (float(i) / 6.0) * amt * 0.07, 0.0, 1.0);
-                acc = max(acc, luma(unpremul(prevTex.sample(smp, toTexUV(su, p.flipYPrev)))));
+                float3 sRGB = unpremul(prevTex.sample(smp, toTexUV(su, p.flipYPrev)));
+                float sLum = isTransitionCurve ? clamp(luma(clamp(sRGB, 0.0, 1.0)), 0.0, 1.0) : luma(sRGB);
+                acc = max(acc, sLum);
             }
-            float mm2 = clamp((m + (acc - 0.5) * amt * 1.7 - 0.5) / sft + 0.5, 0.0, 1.0);
+            float k = isTransitionCurve ? 1.05 : 1.7;
+            float sftEff = isTransitionCurve ? max(sft, 0.36 + 0.18 * amt) : sft;
+            float pad = 0.5 * amt * k + 0.5 * sftEff;
+            float mBase = isTransitionCurve ? mix(0.5 - pad, 0.5 + pad, m) : m;
+            float mm2 = clamp((mBase + (acc - 0.5) * amt * k - 0.5) / sftEff + 0.5, 0.0, 1.0);
             m = mix(m, mm2, gt);
         } else {
             // BLEED: 3aad3ac 9-tap Sobel smoothed luminance stencil (2..4px) + abMix auto-gate
