@@ -201,7 +201,7 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 	<sceneSettings>
 		<width>1920</width>
 		<height>1080</height>
-		<duration>300</duration>
+		<duration>3000</duration>
 		<shouldOverrideFCDuration>0</shouldOverrideFCDuration>
 		<frameRate>30</frameRate>
 		<NTSC>1</NTSC>
@@ -230,13 +230,18 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 		<version>2</version>
 {publish_xml}
 	</publishSettings>
-	<timeRange offset="0 1 1 0" duration="1201200 120000 1 0"/>
-	<playRange offset="0 1 1 0" duration="1201200 120000 1 0"/>
+	<timeRange offset="0 1 1 0" duration="12012000 120000 1 0"/>
+	<playRange offset="0 1 1 0" duration="12012000 120000 1 0"/>
 	<flags>1</flags>
 	<audioTracks>0</audioTracks>
 	<timemarkerset>
 		<timemarker>
-			<inpoint>4004 120000 1 0</inpoint>
+			<inpoint>600600 120000 1 0</inpoint>
+			<color>1</color>
+			<type>8</type>
+		</timemarker>
+		<timemarker>
+			<inpoint>12007996 120000 1 0</inpoint>
 			<color>1</color>
 			<type>7</type>
 		</timemarker>
@@ -271,7 +276,7 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 			<validTracks>1</validTracks>
 			<aspectRatio>1</aspectRatio>
 			<flags>0</flags>
-			<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+			<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 			<foldFlags>16384</foldFlags>
 			<baseFlags>524304</baseFlags>
 			<parameter name="Properties" id="1" flags="8589938704">
@@ -298,8 +303,8 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 							<value>1</value>
 						</keypoint>
 						<keypoint interpolation="1" flags="0">
-							<time>1201200 120000 1 0</time>
-							<value>301</value>
+							<time>12012000 120000 1 0</time>
+							<value>3001</value>
 						</keypoint>
 					</curve>
 				</parameter>
@@ -311,12 +316,12 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 							<value>1</value>
 						</keypoint>
 						<keypoint interpolation="1" flags="128">
-							<time>1201200 120000 1 0</time>
-							<value>301</value>
+							<time>12012000 120000 1 0</time>
+							<value>3001</value>
 						</keypoint>
 					</curve>
 				</parameter>
-				<parameter name="Duration Cache" id="320" flags="8589934610" default="0" value="300"/>
+				<parameter name="Duration Cache" id="320" flags="8589934610" default="0" value="3000"/>
 			</parameter>
 			<parameter name="Object" id="2" flags="8589938704">
 				<parameter name="Drop Zone" id="311" flags="8589934738" default="0" value="1"/>
@@ -336,14 +341,14 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 				<parameter name="Height" id="314" flags="8589934610" default="1" value="1080"/>
 			</parameter>
 			<filter name="{plugin_name}" id="10010" factoryID="7" pluginUUID="{plugin_uuid}" pluginVersion="1.0" pluginName="{plugin_name}" pluginDynamicParams="0">
-				<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+				<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 				<baseFlags>8589934608</baseFlags>
 {params_xml}
 			</filter>
 		</scenenode>
 		<aspectRatio>1</aspectRatio>
 		<flags>0</flags>
-		<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+		<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 		<foldFlags>0</foldFlags>
 		<baseFlags>524304</baseFlags>
 		<parameter name="Properties" id="1" flags="8589938704">
@@ -371,14 +376,14 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 	<audio name="Audio Layer" id="999209204">
 		<scenenode name="Master" id="999209205" factoryID="4" version="5">
 			<flags>0</flags>
-			<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+			<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 			<foldFlags>0</foldFlags>
 			<baseFlags>524304</baseFlags>
 			<parameter name="Properties" id="1" flags="8589938704"/>
 			<parameter name="Object" id="2" flags="8589938704"/>
 		</scenenode>
 		<flags>0</flags>
-		<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+		<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 		<foldFlags>0</foldFlags>
 		<baseFlags>524304</baseFlags>
 		<parameter name="Properties" id="1" flags="8589938704"/>
@@ -414,7 +419,7 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 			</parameter>
 		</clip>
 		<flags>0</flags>
-		<timing in="0 1 1 0" out="1197196 120000 1 0" offset="0 1 1 0"/>
+		<timing in="0 1 1 0" out="12007996 120000 1 0" offset="0 1 1 0"/>
 		<foldFlags>0</foldFlags>
 		<baseFlags>524304</baseFlags>
 		<parameter name="Properties" id="1" flags="8589938704"/>

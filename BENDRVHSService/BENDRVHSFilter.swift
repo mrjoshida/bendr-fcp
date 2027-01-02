@@ -18,6 +18,7 @@ public class BENDRVHSFilter: NSObject, FxTileableEffect {
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
             kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_VariesWhenParamsAreStatic: true,
             kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.scale.rawValue),
             kFxPropertyKey_DesiredProcessingColorInfo: NSNumber(value: FxImageColorInfo.RGB_GAMMA_VIDEO.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
@@ -123,13 +124,18 @@ public class BENDRVHSFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: VHSParamID.jitter.rawValue, at: renderTime) { p.jitter = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: VHSParamID.humBar.rawValue, at: renderTime) { p.humBar = Float(fVal) }
 
-        let t = Float(CMTimeGetSeconds(renderTime))
-        p.time = t
-        p.frame = t * 30.0
-        p.humpos = Float(fmod(Double(t) * 0.25, 1.0))
-        p.vrollpos = Float(fmod(Double(p.vRoll) * Double(t) * 0.5, 1.0))
-        
-        pluginState.pointee = try p.encode() as NSData
+        let startSec = BendrFilterTiming.effectStartSeconds(apiManager: apiManager)
+        Self.applyTiming(BendrTimedState(params: p, effectStartSec: startSec).resolvedTiming(at: renderTime), to: &p)
+
+        pluginState.pointee = try BendrTimedState(params: p, effectStartSec: startSec).encode() as NSData
+    }
+
+    private static func applyTiming(_ timing: (elapsedSec: Double, shaderTime: Float), to p: inout VHSParams) {
+        p.time = timing.shaderTime
+        p.frame = timing.shaderTime * 30.0
+        let hum = fmod(timing.elapsedSec * 0.25, 1.0)
+        p.humpos = Float(hum >= 0.0 ? hum : hum + 1.0)
+        p.vrollpos = (abs(p.vRoll) > 1e-6) ? Float(fmod(Double(p.vRoll) * timing.elapsedSec * 0.5, 1.0)) : 0.0
     }
 
         public func destinationImageRect(_ destinationImageRect: UnsafeMutablePointer<FxRect>, sourceImages: [FxImageTile], destinationImage: FxImageTile, pluginState: Data?, at renderTime: CMTime) throws {
@@ -142,11 +148,13 @@ public class BENDRVHSFilter: NSObject, FxTileableEffect {
 
     public func renderDestinationImage(_ destinationImage: FxImageTile, sourceImages: [FxImageTile], pluginState: Data?, at renderTime: CMTime) throws {
         guard let pluginState = pluginState,
-              let params = try? VHSParams.decode(from: pluginState),
+              let state = try? BendrTimedState<VHSParams>.decode(from: pluginState),
               let srcTile = sourceImages.first else {
             return
         }
 
+        var params = state.params
+        Self.applyTiming(state.resolvedTiming(at: renderTime), to: &params)
         try BENDRVHSRenderer.render(destination: destinationImage, source: srcTile, params: params)
     }
 }

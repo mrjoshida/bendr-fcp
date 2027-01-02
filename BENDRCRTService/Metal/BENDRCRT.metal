@@ -37,6 +37,27 @@ inline float3 hsvOut(float3 c) {
     return c.z * mix(float3(1.0), clamp(q - 1.0, 0.0, 1.0), c.y);
 }
 
+inline float2 bendrCRTWarpP(float2 uv, float effCurv, float sag) {
+    float2 p = uv * 2.0 - 1.0;
+    return p * (1.0 + effCurv * 0.09 * dot(p, p) - sag);
+}
+
+inline float2 bendrCRTApplyLens(float2 p, float effLensDist, float2 weaveOff) {
+    float2 cuv = p * 0.5 + 0.5;
+    if (abs(effLensDist) > 0.003) {
+        float2 dl = cuv - 0.5;
+        float r2 = dot(dl, dl);
+        cuv = 0.5 + dl * (1.0 + effLensDist * 0.9 * r2);
+    }
+    return cuv + weaveOff;
+}
+
+inline float bendrCRTCornerSDF(float2 p, float effCorner) {
+    float cr = effCorner * 0.18;
+    float2 ab = abs(p) - float2(1.0 - cr);
+    return length(max(ab, float2(0.0))) + min(max(ab.x, ab.y), 0.0) - cr;
+}
+
 // Phosphor aperture grille / slot mask / triad patterns
 float3 maskAt(float2 fc, float model, float maskDark) {
     float dark = 1.0 - maskDark * 0.55;
@@ -101,58 +122,49 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
     float effGlassRefl = guardStrict ? 0.0 : u.glassRefl;
     float effSafeArea = guardStrict ? 0.0 : u.safeArea;
 
-    // --- Authentic CRT Balloon Curvature ---
-    float2 origP = (uv - 0.5) * 2.0; // [-1, 1] screen space
-    float2 p = origP;
-    
-    float sag = 0.0;
-    if(effHvSag > 0.003) { 
-        sag = effHvSag * 0.02 * (lum3(u_tex.sample(s, float2(0.5)).rgb) + 0.35); 
-    }
-    
-    if (effCurv > 0.001) {
-        float k = effCurv * 0.20;
-        float r2 = p.x * p.x + p.y * p.y;
-        p = p * (1.0 + r2 * k);
-        p.y -= sag;
-    }
-    
-    float2 cuv = p * 0.5 + 0.5;
-    
-    if(abs(effLensDist) > 0.003) {
-        float2 dl = cuv - 0.5; 
-        float r2 = dot(dl, dl);
-        cuv = 0.5 + dl * (1.0 + effLensDist * 0.2 * r2);
-    }
-    
-    if(effGateWeave > 0.003) {
+    // --- Authentic CRT Barrel Curvature + HV Sag (matches bendr crt.frag.glsl) ---
+    float sag = (effHvSag > 0.003)
+        ? effHvSag * 0.035 * (lum3(u_tex.sample(s, float2(0.5)).rgb) + 0.35)
+        : 0.0;
+    float2 weaveOff = float2(0.0);
+    if (effGateWeave > 0.003) {
         float tw = u.time * 1.7;
         float2 wv = float2(vnoise(float2(tw, 3.1)) - 0.5, vnoise(float2(tw * 0.8 + 11.0, 7.9)) - 0.5);
         wv += float2(0.0, (h21(float2(floor(u.time * 24.0), 5.0)) - 0.5) * 0.35);
-        cuv += wv * effGateWeave * 0.015;
+        weaveOff = wv * effGateWeave * 0.03;
     }
-    
-    if(effRollShut > 0.003) { 
-        cuv.y += sin((uv.y * 3.0 + u.time * 0.7) * 3.14159) * effRollShut * 0.004; 
-    }
-    
-    // --- Tube Mask / Rounded CRT Glass Bezel (SDF) ---
+
+    float2 p = bendrCRTWarpP(uv, effCurv, sag);
+    float2 cuv = bendrCRTApplyLens(p, effLensDist, weaveOff);
+
+    // --- Tube Mask / Rounded Corners & Raster Edge Anti-Aliasing (finite-difference fwidth) ---
     float tube = 1.0;
-    if (cuv.x < 0.0 || cuv.x > 1.0 || cuv.y < 0.0 || cuv.y > 1.0) {
-        tube = 0.0;
-    } else if (effCorner > 0.001) {
-        float r = clamp(effCorner * 0.12, 0.002, 0.25);
-        float2 q = abs(cuv - 0.5) * 2.0; // [0, 1]
-        float2 b = float2(1.0) - float2(r * 2.0);
-        float2 cornerDist = max(q - b, float2(0.0));
-        float corner = length(cornerDist) - r * 2.0;
-        float aa = 2.0 / min(res.x, res.y);
-        tube = 1.0 - smoothstep(-aa, aa, corner);
+    bool flatGeom = (effCurv <= 0.001) && (effCorner <= 0.001)
+        && (abs(effLensDist) <= 0.003) && (effGateWeave <= 0.003) && (abs(effHvSag) <= 0.003);
+    if (!flatGeom) {
+        float2 pxStep = 1.0 / res;
+        float2 pDx = bendrCRTWarpP(uv + float2(pxStep.x, 0.0), effCurv, sag);
+        float2 pDy = bendrCRTWarpP(uv + float2(0.0, pxStep.y), effCurv, sag);
+        float2 cuvDx = bendrCRTApplyLens(pDx, effLensDist, weaveOff);
+        float2 cuvDy = bendrCRTApplyLens(pDy, effLensDist, weaveOff);
+
+        float corner = bendrCRTCornerSDF(p, effCorner);
+        float cornerDx = bendrCRTCornerSDF(pDx, effCorner);
+        float cornerDy = bendrCRTCornerSDF(pDy, effCorner);
+        float caa = (abs(cornerDx - corner) + abs(cornerDy - corner)) * 0.75 + 1e-6;
+        tube = 1.0 - smoothstep(-caa, caa, corner);
+
+        float2 ed = min(cuv, 1.0 - cuv);
+        float2 ew = (abs(cuvDx - cuv) + abs(cuvDy - cuv)) * 0.75 + float2(1e-6);
+        tube *= smoothstep(0.0, ew.x, ed.x) * smoothstep(0.0, ew.y, ed.y);
+        if (tube <= 0.0) {
+            outTex.write(float4(0.0, 0.0, 0.0, 1.0), gid);
+            return;
+        }
     }
-    
-    if (tube <= 0.0) { 
-        outTex.write(float4(0.0, 0.0, 0.0, 1.0), gid); 
-        return; 
+
+    if (effRollShut > 0.003) {
+        cuv.y += sin((uv.y * 3.0 + u.time * 0.7) * 3.14159) * effRollShut * 0.004;
     }
     
     // --- Source Sampling ---
@@ -171,59 +183,52 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
         c = max(c, u_persist.sample(s, clamp(cuv, 0.0, 1.0)).rgb);
     }
     
-    // --- Bloom, Defocus & Halation (Golden Angle Spiral) ---
-    if(u.defocus > 0.003 || u.bloom > 0.003) {
+    // --- Defocus, Bloom & Halation (exact 12-tap bendr crt.frag.glsl kernel) ---
+    if (u.defocus > 0.003 || u.bloom > 0.003) {
         float2 px = 1.0 / res;
-        float maxRad = 2.0 + u.bloomRad * 16.0;
-        float3 blur = float3(0.0); 
+        float3 blur = float3(0.0);
         float wsum = 0.0;
-        for(int i = 0; i < 16; i++) {
-            float fi = float(i);
-            float ang = fi * 2.39996323; // Golden angle
-            float r = sqrt((fi + 0.5) / 16.0) * maxRad;
-            float2 off = float2(cos(ang), sin(ang)) * r * px;
+        float rad = 1.5 + u.bloomRad * 16.0;
+        for (int i = 0; i < 12; i++) {
+            float a = float(i) * 0.5236;
+            float r = (1.0 + fmod(float(i), 3.0)) * 0.45;
+            float2 off = float2(cos(a), sin(a)) * rad * r * px;
             float2 tp = cuv + off;
-            if (tp.x >= 0.0 && tp.x <= 1.0 && tp.y >= 0.0 && tp.y <= 1.0) {
-                float w = 1.0 - (r / (maxRad + 1.0)) * 0.4;
-                blur += u_tex.sample(s, tp).rgb * w; 
-                wsum += w;
-            }
+            float inb = step(0.0, tp.x) * step(tp.x, 1.0) * step(0.0, tp.y) * step(tp.y, 1.0);
+            float w = inb / (1.0 + r * 1.4);
+            blur += u_tex.sample(s, clamp(tp, 0.0, 1.0)).rgb * w;
+            wsum += w;
         }
         blur = (wsum > 0.0001) ? blur / wsum : c;
-        c = mix(c, blur, u.defocus * 0.75);
-        if(u.bloom > 0.003) {
-            float3 hot = max(blur - 0.35, 0.0) * 1.5;
-            float3 tint = mix(float3(1.0), float3(1.25, 0.72, 0.48), u.halation);
-            c += hot * u.bloom * 1.2 * tint;
+        c = mix(c, blur, u.defocus * 0.85);
+        if (u.bloom > 0.003) {
+            float3 hot = max(blur - 0.42, 0.0) * 1.9;
+            float3 tint = mix(float3(1.0), float3(1.25, 0.62, 0.42), u.halation);
+            c += hot * u.bloom * 1.5 * tint;
         }
     }
-    
-    // --- Graduated CRT Raster Scanlines ---
-    if (u.scanlines > 0.001) {
-        float lines = (u.rows > 0.0 && u.rows <= 720.0) ? u.rows : 240.0;
-        // True graduated balloon curvature: scanlines arch upwards at top (dome), curve downwards at bottom, perfectly flat at equator
-        float edgeCurve = effCurv * 0.20;
-        float scanY = origP.y * (1.0 + (1.0 - origP.x * origP.x) * edgeCurve);
-        float scanNorm = scanY * 0.5 + 0.5;
-        
-        float phase = scanNorm * lines * 6.2831853;
-        float beam = 0.5 + 0.5 * cos(phase);
-        float bright = lum3(c);
-        beam = pow(beam, mix(0.5, 0.85, bright));
-        c *= mix(1.0, beam * 1.25, u.scanlines);
-    }
-    
-    // Phosphor Mask / Aperture Grille
+
+    // --- Display Model: Lottes Gaussian Scanlines + Phosphor Mask ---
     float model = u.outModel;
-    if (model > 0.5 && u.aperture > 0.001) {
-        c *= mix(float3(1.0), maskAt(float2(gid), model, u.maskDark), u.aperture);
-        if(model > 4.5) c = mix(c, float3(lum3(c)), 0.85);
-        if(model > 5.5) c *= float3(0.75, 1.0, 0.8);
+    if (model > 0.5) {
+        float lines = (u.procRes.y > 0.5) ? u.procRes.y : res.y;
+        float bw = (u.beamWidth > 0.001) ? u.beamWidth : 1.0;
+        float fy = fract(cuv.y * lines) - 0.5;
+        float bright = lum3(c);
+        float w = bw * (0.35 + 0.65 * mix(1.0, bright, u.beamShape));
+        float beam = exp(-(fy * fy) / max(0.005, w * w * 0.22));
+        c *= mix(1.0, beam * 1.35, u.scanlines);
+        if (u.aperture > 0.001) {
+            c *= mix(float3(1.0), maskAt(float2(gid), model, u.maskDark), u.aperture);
+        }
+        if (model > 4.5) c = mix(c, float3(lum3(c)), 0.85);
+        if (model > 5.5) c *= float3(0.75, 1.0, 0.8);
     }
-    
-    // --- Color & Picture Adjustment ---
+
+    // --- Output Transform (order matches bendr crt.frag.glsl) ---
+    c = max(c - u.blackLevel, 0.0);
     if (abs(u.outGamma - 1.0) > 0.001) {
-        c = pow(max(c, 0.0), float3(1.0 / max(0.15, u.outGamma)));
+        c = pow(max(c, 0.0), float3(1.0 / max(0.05, u.outGamma)));
     }
     if (abs(u.outContrast - 1.0) > 0.001 || abs(u.outBright) > 0.001) {
         c = (c - 0.5) * u.outContrast + 0.5 + u.outBright;
@@ -233,17 +238,17 @@ kernel void bendrCRT(texture2d<float, access::sample> u_tex [[texture(0)]],
         c = mix(float3(L), c, u.outSat);
     }
     if (abs(u.outWarmth) > 0.001) {
-        c *= mix(float3(1.0), float3(1.12, 1.0, 0.86), max(u.outWarmth, 0.0)) * 
+        c *= mix(float3(1.0), float3(1.12, 1.0, 0.86), max(u.outWarmth, 0.0)) *
              mix(float3(1.0), float3(0.86, 1.0, 1.14), max(-u.outWarmth, 0.0));
     }
-    c = max(c - u.blackLevel, 0.0);
     c = min(c, float3(u.whiteClip));
-    
-    // Vignette
+
+    // --- Vignette (matches bendr crt.frag.glsl) ---
     if (effVignette > 0.001) {
-        float2 vp = (uv - 0.5) * float2(res.x / res.y, 1.0);
-        float vig = 1.0 - smoothstep(0.4, 1.2, length(vp)) * effVignette * 0.75;
-        c *= clamp(vig, 0.0, 1.0);
+        float vpLen = length(p * 0.75);
+        if (vpLen > 1e-6) {
+            c *= max(0.0, 1.0 - effVignette * 0.9 * pow(vpLen, 2.6));
+        }
     }
     
     // Glass reflection
