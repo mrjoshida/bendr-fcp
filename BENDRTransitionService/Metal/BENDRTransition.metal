@@ -338,59 +338,51 @@ inline float4 combineTransitionRGBA(float4 sampleA, float4 sampleB, float m, int
     float ab = clamp(sampleB.a, 0.0, 1.0);
     float3 a = unpremul(sampleA);
     float3 b = unpremul(sampleB);
+    float3 aPM = (aa > 1e-5) ? (a * aa) : float3(0.0);
+    float3 bPM = (ab > 1e-5) ? (b * ab) : float3(0.0);
 
     if (mode == 0) {
         float linA = mix(aa, ab, m);
-        float3 aPM = (aa > 1e-5) ? sampleA.rgb : float3(0.0);
-        float3 bPM = (ab > 1e-5) ? sampleB.rgb : float3(0.0);
         float3 pm = mix(aPM, bPM, m);
         return float4((linA > 1e-5) ? (pm / linA) : float3(0.0), linA);
     }
 
     if (mode == 1 && blendCurve >= 0.5) {
-        float3 addPM = sampleA.rgb + sampleB.rgb * m;
+        float3 addPM = aPM + bPM * m;
         float outA = max(aa, ab * m);
         return float4((outA > 1e-5) ? (addPM / outA) : float3(0.0), outA);
     }
 
     float unionA = aa + ab - aa * ab;
-    float3 blended;
-    if (unionA <= 1e-5) {
-        blended = float3(0.0);
-    } else if (aa <= 1e-5) {
-        if (blendCurve < 0.5) {
-            float linA = ab * m;
-            return float4((linA > 1e-5) ? b : float3(0.0), linA);
-        }
-        blended = b;
-    } else if (ab <= 1e-5) {
-        if (blendCurve < 0.5) {
-            float linA = aa * (1.0 - m);
-            return float4((linA > 1e-5) ? a : float3(0.0), linA);
-        }
-        blended = a;
-    } else {
-        float3 bOut = bendrBlend(a, b, mode);
-        float3 compPM = aa * (1.0 - ab) * a + ab * (1.0 - aa) * b + aa * ab * bOut;
-        blended = compPM / unionA;
+    float3 compPM = float3(0.0);
+    if (unionA > 1e-5) {
+        float3 bOut = (aa > 1e-5 && ab > 1e-5) ? bendrBlend(a, b, mode) : float3(0.0);
+        compPM = aa * (1.0 - ab) * a + ab * (1.0 - aa) * b + aa * ab * bOut;
     }
 
-    float linA;
-    float3 outPM;
-    if (blendCurve < 0.5) {
-        if (m <= 0.5) {
-            float w = m * 2.0;
-            linA = mix(aa, unionA, w);
-            outPM = mix(sampleA.rgb, blended * unionA, w);
-        } else {
-            float w = (m - 0.5) * 2.0;
-            linA = mix(unionA, ab, w);
-            outPM = mix(blended * unionA, sampleB.rgb, w);
-        }
-    } else {
-        linA = mix(aa, unionA, m);
-        outPM = mix(sampleA.rgb, blended * unionA, m);
+    if (blendCurve >= 0.5) {
+        float linA = mix(aa, unionA, m);
+        float3 outPM = mix(aPM, compPM, m);
+        return float4((linA > 1e-5) ? (outPM / linA) : float3(0.0), linA);
     }
+
+    // Continuous C0 blend between linear dissolve (single-sided transparency) and A->Union->B blend
+    float dissA = mix(aa, ab, m);
+    float3 dissPM = mix(aPM, bPM, m);
+    float blendA;
+    float3 blendPM;
+    if (m <= 0.5) {
+        float w = m * 2.0;
+        blendA = mix(aa, unionA, w);
+        blendPM = mix(aPM, compPM, w);
+    } else {
+        float w = (m - 0.5) * 2.0;
+        blendA = mix(unionA, ab, w);
+        blendPM = mix(compPM, bPM, w);
+    }
+    float ov = min(aa, ab);
+    float linA = mix(dissA, blendA, ov);
+    float3 outPM = mix(dissPM, blendPM, ov);
     return float4((linA > 1e-5) ? (outPM / linA) : float3(0.0), linA);
 }
 
@@ -436,7 +428,7 @@ kernel void bendrTransition(
 
     float mm = p.mixMode;
 
-    // 0. Dirty mixer event clock (stateless hash-driven, transition-local time wrapped in [0, 1024))
+    // 0. Dirty mixer event clock (stateless hash-driven, transition-local time wrapped in [0, 256))
     float dirtE = 0.0;
     float dirtSeed = 0.0;
     float dirtEnv = (p.blendCurve < 0.5)
@@ -448,18 +440,20 @@ kernel void bendrTransition(
         float ph = p.time * dr;
         float tk = floor(ph);
         float fr = fract(ph);
-        dirtSeed = tk;
-        float fire = step(h21(float2(tk, 7.71)), clamp(p.mixDirt, 0.0, 1.0) * 0.85);
+        // Fold tick seed into [0, 128) so float32 h21 keeps full fractional precision even on long untimed ranges
+        dirtSeed = fmod(tk, 128.0);
+        if (dirtSeed < 0.0) dirtSeed += 128.0;
+        float fire = step(h21(float2(dirtSeed, 7.71)), clamp(p.mixDirt, 0.0, 1.0) * 0.85);
         dirtE = fire * exp(-fr * mix(11.0, 1.6, clamp(p.mixDirt, 0.0, 1.0))) * dirtEnv;
 
         float kn = dirtE * p.mixDirtKnock;
         if (kn > 0.0005) {
             float rowI = floor(uv.y * safeRes.y);
-            float shove = (h21(float2(tk, 5.53)) - 0.5) * 0.16 * kn;
+            float shove = (h21(float2(dirtSeed, 5.53)) - 0.5) * 0.16 * kn;
             shove *= mix(1.0, 1.0 - uv.y, 0.6);
-            shove += (h21(float2(rowI, tk * 0.77)) - 0.5) * 0.05 * kn;
+            shove += (h21(float2(rowI, dirtSeed * 0.77)) - 0.5) * 0.05 * kn;
             duv.x += shove;
-            duv.y = fract(duv.y + (h21(float2(tk, 2.19)) - 0.5) * 0.06 * kn);
+            duv.y = fract(duv.y + (h21(float2(dirtSeed, 2.19)) - 0.5) * 0.06 * kn);
         }
     }
 
@@ -567,7 +561,7 @@ kernel void bendrTransition(
         cc = float2(cos(ro) * cc.x - sin(ro) * cc.y, sin(ro) * cc.x + cos(ro) * cc.y) * zo;
         float2 puv = clamp(cc / float2(outA, 1.0) + 0.5, 0.0, 1.0);
         float pl = luma(unpremul(prevTex.sample(smp, toTexUV(puv, p.flipYPrev))));
-        float sft = max(0.02, 0.34 - min(p.edgeWidth, 1.0) * 0.30);
+        float sft = max(0.02, 0.34 - p.edgeWidth * 0.30);
 
         if (p.meltMode < 3.5) {
             // MELD: last frame luminance drives wipe islands
@@ -662,8 +656,11 @@ kernel void bendrTransition(
                 float4 deadPM = float4(float3(h21(float2(floor(uv.x * safeRes.x / 2.5), rowb + dirtSeed)) * 0.5) * curAlpha, curAlpha);
                 altPM = mix(altPM, deadPM, dead);
                 float dm = clamp(p.mixDirtDrop * 1.2, 0.0, 1.0);
-                float dropA = mix(curAlpha, altPM.a, dm);
-                float3 outPM = mix(src * curAlpha, altPM.rgb, dm);
+                float altA_c = clamp(altPM.a, 0.0, 1.0);
+                float3 altU = unpremul(altPM);
+                float3 altRGB_pm = (altA_c > 1e-5) ? (altU * altA_c) : float3(0.0);
+                float dropA = mix(curAlpha, altA_c, dm);
+                float3 outPM = mix(src * curAlpha, altRGB_pm, dm);
                 src = (dropA > 1e-5) ? (outPM / dropA) : float3(0.0);
                 curAlpha = dropA;
             }
@@ -671,7 +668,9 @@ kernel void bendrTransition(
         if (p.mixDirtNoise > 0.002) {
             float nx = floor(uv.x * safeRes.x / 3.0);
             float ny = floor(uv.y * safeRes.y);
-            float nz = h21(float2(nx + ny * 13.7, dirtSeed * 7.3)) - 0.5;
+            // Fold both x and y hash coordinates into small ranges so float32 h21 keeps precision at 4K/8K
+            float nseed = fract(fract(nx * 0.137) + fract(ny * 0.719)) * 16.0;
+            float nz = h21(float2(nseed, fract(dirtSeed * 0.371) * 7.3)) - 0.5;
             src += nz * p.mixDirtNoise * dirtE * 1.6;
             src = mix(src, float3(luma(src)), p.mixDirtNoise * dirtE * 0.5);
         }

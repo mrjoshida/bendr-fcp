@@ -15,7 +15,7 @@ final class BendrTexturePool {
     private var memoryPressureSource: DispatchSourceMemoryPressure?
 
     private static let maxPooledTextures = 4
-    private static let maxPooledBytes = 128 * 1024 * 1024
+    private static let maxPooledBytes = 144 * 1024 * 1024
 
     init() {
         let source = DispatchSource.makeMemoryPressureSource(

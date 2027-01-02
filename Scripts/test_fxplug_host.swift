@@ -62,49 +62,194 @@ check("LC_RPATH includes @executable_path/../Frameworks", rpathOut.contains("@ex
 // 3. Info.plist ProPlugPlugInList, exported ObjC classes & FxPlug 4 protocol ABI check
 let plistURL = URL(fileURLWithPath: "\(pluginkitPath)/Contents/Info.plist")
 let (_, nmOut) = runCapture("/usr/bin/nm", ["-gU", binaryPath])
-let (_, nmAll) = runCapture("/usr/bin/nm", [binaryPath])
 let (_, stringsOut) = runCapture("/usr/bin/strings", [binaryPath])
 check("Binary uses real Apple NeedsFullBuffer property key", stringsOut.contains("NeedsFullBuffer") && !stringsOut.contains("kFxPropertyKey_NeedsFullBuffer"))
 check("Binary uses real Apple PixelTransformSupport property key", stringsOut.contains("PixelTransformSupport") && !stringsOut.contains("kFxPropertyKey_PixelTransformSupport"))
 check("Binary uses real Apple VariesWhenParamsAreStatic property key", stringsOut.contains("VariesWhenParamsAreStatic") && !stringsOut.contains("kFxPropertyKey_VariesWhenParamsAreStatic"))
 check("Binary uses real Apple DesiredProcessingColorInfo property key", stringsOut.contains("DesiredProcessingColorInfo") && !stringsOut.contains("kFxPropertyKey_DesiredProcessingColorInfo"))
 
-// Live Apple FxPlug.framework binary selector checks (when Final Cut Pro is installed)
-let fcpFxPlugBin = "/Applications/Final Cut Pro.app/Contents/Frameworks/FxPlug.framework/Versions/A/FxPlug"
-if fm.fileExists(atPath: fcpFxPlugBin) {
-    let (_, fxStrings) = runCapture("/usr/bin/strings", [fcpFxPlugBin])
-    let requiredSelectors = [
-        "imageOrigin",
-        "imageSource",
-        "parameterID",
-        "mediaTime",
-        "requestError",
-        "initWithSource:time:includeFilters:parameterID:",
-        "startTimeForEffect:",
-        "durationTimeForEffect:",
-        "frameDuration:",
-        "addImageReferenceWithName:parameterID:parameterFlags:",
-    ]
-    let missing = requiredSelectors.filter { !fxStrings.contains($0) }
-    check("Real Apple FxPlug.framework exports required selectors", missing.isEmpty, missing.isEmpty ? "\(requiredSelectors.count)/\(requiredSelectors.count)" : "missing: \(missing.joined(separator: ", "))")
+func archesForBinary(_ path: String) -> [String] {
+    let (_, out) = runCapture("/usr/bin/lipo", ["-archs", path])
+    return out.split(whereSeparator: { $0.isWhitespace }).map(String.init)
 }
 
-// Verify only BENDRTransitionFilter implements scheduleInputs; the 7 single-clip filters must omit it
-let (_, nmSyms) = runCapture("/usr/bin/nm", ["-U", binaryPath])
+func resolveArm64Selrefs(_ path: String, arch: String) -> [UInt64: String] {
+    let (_, methOut) = runCapture("/usr/bin/otool", ["-arch", arch, "-s", "__TEXT", "__objc_methname", path])
+    var baseAddr: UInt64 = 0
+    var bytes: [UInt8] = []
+    for line in methOut.components(separatedBy: "\n") {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        let parts = trimmed.split(whereSeparator: { $0.isWhitespace })
+        guard parts.count >= 2, let addr = UInt64(parts[0], radix: 16) else { continue }
+        if baseAddr == 0 { baseAddr = addr }
+        for word in parts.dropFirst() {
+            let clean = String(word)
+            guard clean.count == 8, let val = UInt32(clean, radix: 16) else {
+                // Handle trailing shorter word at end of section in byte order (little-endian)
+                var idx = clean.startIndex
+                while idx < clean.endIndex {
+                    let next = clean.index(idx, offsetBy: 2, limitedBy: clean.endIndex) ?? clean.endIndex
+                    if let b = UInt8(clean[idx..<next], radix: 16) { bytes.append(b) }
+                    idx = next
+                }
+                continue
+            }
+            bytes.append(UInt8(val & 0xFF))
+            bytes.append(UInt8((val >> 8) & 0xFF))
+            bytes.append(UInt8((val >> 16) & 0xFF))
+            bytes.append(UInt8((val >> 24) & 0xFF))
+        }
+    }
+    func readCString(at target: UInt64) -> String? {
+        guard baseAddr > 0, target >= baseAddr else { return nil }
+        let off = Int(target - baseAddr)
+        guard off >= 0 && off < bytes.count else { return nil }
+        var end = off
+        while end < bytes.count && bytes[end] != 0 { end += 1 }
+        return String(bytes: bytes[off..<end], encoding: .utf8)
+    }
+
+    var map: [UInt64: String] = [:]
+    for seg in ["__DATA", "__DATA_CONST"] {
+        let (_, selOut) = runCapture("/usr/bin/otool", ["-arch", arch, "-v", "-s", seg, "__objc_selrefs", path])
+        for line in selOut.components(separatedBy: "\n") {
+            let parts = line.trimmingCharacters(in: .whitespaces).split(whereSeparator: { $0.isWhitespace })
+            guard parts.count >= 2,
+                  let refAddr = UInt64(parts[0], radix: 16),
+                  parts[1].hasPrefix("0x"),
+                  let rawPtr = UInt64(parts[1].dropFirst(2), radix: 16) else { continue }
+            // Strip arm64 chained-fixup metadata bits to obtain vmaddr offset within __TEXT
+            let segBase = baseAddr & ~0xFFFFFFFF
+            let target = segBase | (rawPtr & 0xFFFFFFFF)
+            if let name = readCString(at: target) {
+                map[refAddr] = name
+            }
+        }
+    }
+    return map
+}
+
+// Helper: parse `otool -arch <arch> -ov` class baseMethods (before baseProtocols)
+func parseObjCMethods(otoolOutput: String, targetClass: String, selrefs: [UInt64: String] = [:]) -> [(selector: String, types: String, imp: String)] {
+    let lines = otoolOutput.components(separatedBy: "\n")
+    var results: [(selector: String, types: String, imp: String)] = []
+    var inTargetClass = false
+    var inBaseMethods = false
+    var pendingName = ""
+    var pendingTypes = ""
+    for line in lines {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("name ") {
+            let parts = trimmed.split(separator: " ", omittingEmptySubsequences: true)
+            if let last = parts.last, !inBaseMethods {
+                inTargetClass = (String(last) == targetClass)
+            } else if inBaseMethods {
+                var sel = parts.last.map(String.init) ?? ""
+                if sel.hasPrefix("(0x") && sel.hasSuffix(")"),
+                   let addr = UInt64(sel.dropFirst(3).dropLast(), radix: 16),
+                   let resolved = selrefs[addr] {
+                    sel = resolved
+                }
+                pendingName = sel
+            }
+        } else if inTargetClass && trimmed.hasPrefix("baseMethods ") {
+            if trimmed.contains(" 0x0") || trimmed.contains("__mh_execute_header") {
+                inBaseMethods = false
+            } else {
+                inBaseMethods = true
+            }
+            pendingName = ""
+            pendingTypes = ""
+        } else if inBaseMethods && (trimmed.hasPrefix("baseProtocols ") || trimmed.hasPrefix("ivars ") || trimmed.hasPrefix("baseProperties ") || trimmed.hasPrefix("classMethods ")) {
+            inBaseMethods = false
+            inTargetClass = false
+        } else if inBaseMethods && trimmed.hasPrefix("types ") {
+            pendingTypes = trimmed.split(separator: " ", omittingEmptySubsequences: true).last.map(String.init) ?? ""
+        } else if inBaseMethods && trimmed.hasPrefix("imp ") {
+            results.append((selector: pendingName, types: pendingTypes, imp: trimmed))
+            pendingName = ""
+            pendingTypes = ""
+        }
+    }
+    return results
+}
+
+func checkFxPlugBinary(_ path: String, label: String) {
+    let arches = archesForBinary(path)
+    guard !arches.isEmpty else {
+        check("\(label) reports architectures via lipo", false, path)
+        return
+    }
+    for arch in arches {
+        let boolCode = (arch == "arm64") ? "B" : "c"
+        let (_, otoolOut) = runCapture("/usr/bin/otool", ["-arch", arch, "-ov", path])
+        let selrefs = (arch == "arm64") ? resolveArm64Selrefs(path, arch: arch) : [:]
+        let tileMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxImageTile", selrefs: selrefs)
+        let reqMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxImageTileRequest", selrefs: selrefs)
+        let expectedTile: [(String, String)] = [
+            ("imageOrigin", "Q16@0:8"),
+            ("imageSource", "Q16@0:8"),
+            ("parameterID", "I16@0:8"),
+            ("mediaTime", "{?=qiIq}16@0:8"),
+            ("requestError", "@16@0:8"),
+            ("scaleX", "d16@0:8"),
+            ("scaleY", "d16@0:8"),
+        ]
+        let expectedReq: [(String, String)] = [
+            ("initWithSource:time:includeFilters:parameterID:", "@56@0:8Q16{?=qiIq}24\(boolCode)48I52"),
+        ]
+        var missing: [String] = []
+        for (sel, enc) in expectedTile {
+            let hit = tileMethods.contains { ($0.selector == sel || $0.imp.contains("-[FxImageTile \(sel)]")) && $0.types == enc }
+            if !hit { missing.append("FxImageTile.\(sel)(\(enc))") }
+        }
+        for (sel, enc) in expectedReq {
+            let hit = reqMethods.contains { ($0.selector == sel || $0.imp.contains("-[FxImageTileRequest \(sel)]")) && $0.types == enc }
+            if !hit { missing.append("FxImageTileRequest.\(sel)(\(enc))") }
+        }
+        check("\(label) [\(arch)] exports exact selector encodings", missing.isEmpty, missing.isEmpty ? "8/8" : "missing: \(missing.joined(separator: ", "))")
+    }
+}
+
+// Verify embedded FxPlug.framework (and FCP's when installed) across ALL slices via lipo + otool -arch <arch> -ov
+let embeddedFxPlugBin = "\(pluginkitPath)/Contents/Frameworks/FxPlug.framework/Versions/A/FxPlug"
+if fm.fileExists(atPath: embeddedFxPlugBin) {
+    checkFxPlugBinary(embeddedFxPlugBin, label: "Embedded FxPlug.framework")
+} else {
+    check("Embedded FxPlug.framework binary exists", false, embeddedFxPlugBin)
+}
+let fcpFxPlugBin = "/Applications/Final Cut Pro.app/Contents/Frameworks/FxPlug.framework/Versions/A/FxPlug"
+if fm.fileExists(atPath: fcpFxPlugBin) {
+    checkFxPlugBinary(fcpFxPlugBin, label: "Final Cut Pro FxPlug.framework")
+}
+
+// Verify BENDRTransitionFilter exports scheduleInputs across ALL slices; single-clip filters omit it
+let serviceArches = archesForBinary(binaryPath)
 let singleClipFilters = [
     "BENDRGradeFilter", "BENDROpticsFilter", "BENDRCRTFilter",
     "BENDRVHSFilter", "BENDRColourFilter", "BENDRCorruptFilter", "BENDRSignalLabFilter"
 ]
-let badSingleClipSchedule = singleClipFilters.contains { cls in
-    nmSyms.contains("\(cls)") && nmAll.split(separator: "\n").contains { line in
-        line.contains(cls) && line.contains("scheduleInputs")
+check("BENDRService reports architectures via lipo", !serviceArches.isEmpty, serviceArches.joined(separator: ", "))
+for arch in serviceArches {
+    let boolCode = (arch == "arm64") ? "B" : "c"
+    let expectedScheduleTypes = "\(boolCode)64@0:8^@16@24{?=qiIq}32^@56"
+    let (_, serviceOtool) = runCapture("/usr/bin/otool", ["-arch", arch, "-ov", binaryPath])
+    let selrefs = (arch == "arm64") ? resolveArm64Selrefs(binaryPath, arch: arch) : [:]
+    if arch == "arm64" {
+        check("Resolved arm64 __objc_selrefs for BENDRService", !selrefs.isEmpty, "\(selrefs.count) selrefs")
     }
+    let badSingleClipSchedule = singleClipFilters.contains { cls in
+        parseObjCMethods(otoolOutput: serviceOtool, targetClass: cls, selrefs: selrefs).contains {
+            $0.selector == "scheduleInputs:withPluginState:atTime:error:"
+        }
+    }
+    check("Single-clip filter baseMethods [\(arch)] omit scheduleInputs selector", !badSingleClipSchedule)
+    let transMethods = parseObjCMethods(otoolOutput: serviceOtool, targetClass: "BENDRTransitionFilter", selrefs: selrefs)
+    let transScheduleOk = transMethods.contains {
+        $0.selector == "scheduleInputs:withPluginState:atTime:error:" && $0.types == expectedScheduleTypes
+    }
+    check("BENDRTransitionFilter baseMethods [\(arch)] exports scheduleInputs (\(expectedScheduleTypes))", transScheduleOk)
 }
-check("Single-clip filter classes omit scheduleInputs", !badSingleClipSchedule)
-let transitionHasSchedule = nmAll.split(separator: "\n").contains { line in
-    line.contains("BENDRTransitionFilter") && line.contains("scheduleInputs")
-}
-check("BENDRTransitionFilter exports scheduleInputs", transitionHasSchedule)
 
 if let data = try? Data(contentsOf: plistURL),
    let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
@@ -119,33 +264,50 @@ if let data = try? Data(contentsOf: plistURL),
     check("Read BENDRService.pluginkit Info.plist", false)
 }
 
-// 3b. Verify installed BENDR Transition .motr using Foundation XMLDocument (Santa-safe)
-let motrPath = "\(NSHomeDirectory())/Movies/Motion Templates.localized/Transitions.localized/BENDR/BENDR Transition/BENDR Transition.motr"
-if fm.fileExists(atPath: motrPath) {
+// 3b. Verify base BENDR Transition .motr + all 15 preset .motr files using Foundation XMLDocument (Santa-safe)
+let transRoot = "\(NSHomeDirectory())/Movies/Motion Templates.localized/Transitions.localized"
+var motrPaths: [String] = ["\(transRoot)/BENDR/BENDR Transition/BENDR Transition.motr"]
+let presetsDir = "\(transRoot)/BENDR - Transitions"
+if let presetEntries = try? fm.contentsOfDirectory(atPath: presetsDir) {
+    for entry in presetEntries.sorted() {
+        let p = "\(presetsDir)/\(entry)/\(entry).motr"
+        if fm.fileExists(atPath: p) { motrPaths.append(p) }
+    }
+}
+var motrFailures: [String] = []
+for path in motrPaths {
+    let label = URL(fileURLWithPath: path).lastPathComponent
+    guard fm.fileExists(atPath: path) else {
+        motrFailures.append("\(label) missing")
+        continue
+    }
     do {
-        let doc = try XMLDocument(contentsOf: URL(fileURLWithPath: motrPath), options: [])
-        let motrXml = try String(contentsOfFile: motrPath, encoding: .utf8)
+        let doc = try XMLDocument(contentsOf: URL(fileURLWithPath: path), options: [])
+        let motrXml = try String(contentsOfFile: path, encoding: .utf8)
         let targets = (try? doc.nodes(forXPath: "//publishSettings/target")) as? [XMLElement] ?? []
         let channels = targets.compactMap { $0.attribute(forName: "channel")?.stringValue }
         let audioTimings = (try? doc.nodes(forXPath: "//audio[@name='Audio Layer']//timing")) as? [XMLElement] ?? []
         let audioOuts = audioTimings.compactMap { $0.attribute(forName: "out")?.stringValue }
         let audioOk = !audioOuts.isEmpty && audioOuts.allSatisfy { $0 == "7431424 7680000 1 0" }
-        let okMotr = motrXml.contains("name=\"Transition A\"")
+        let dzANodes = (try? doc.nodes(forXPath: "//scenenode[@name='Transition A']//parameter[@name='Drop Zone Type' and @id='321']")) as? [XMLElement] ?? []
+        let dzBNodes = (try? doc.nodes(forXPath: "//scenenode[@name='Transition B']//parameter[@name='Drop Zone Type' and @id='321']")) as? [XMLElement] ?? []
+        let dzAOk = dzANodes.count == 1 && dzANodes[0].attribute(forName: "value")?.stringValue == "1"
+        let dzBOk = dzBNodes.count == 1 && dzBNodes[0].attribute(forName: "value")?.stringValue == "2"
+        let ok = motrXml.contains("name=\"Transition A\"")
             && motrXml.contains("name=\"Transition B\"")
             && motrXml.contains("id=\"9200\"")
             && !channels.contains("./9200")
             && !channels.contains("./10001")
             && channels.first == "./9201"
-            && motrXml.contains("name=\"Drop Zone Type\" id=\"321\"")
-            && motrXml.contains("value=\"2\"")
+            && dzAOk
+            && dzBOk
             && audioOk
-        check("Installed BENDR Transition .motr valid XML (unpublished 9200/10001, 9201 first, 30f audio)", okMotr, "first=\(channels.first ?? "nil"), audio=\(audioOuts.joined(separator: ","))")
+        if !ok { motrFailures.append("\(label) invalid(first=\(channels.first ?? "nil"),dzA=\(dzAOk),dzB=\(dzBOk),audio=\(audioOuts.joined(separator: ",")))") }
     } catch {
-        check("Parse installed BENDR Transition .motr with XMLDocument", false, error.localizedDescription)
+        motrFailures.append("\(label) parseError:\(error.localizedDescription)")
     }
-} else {
-    check("Installed BENDR Transition .motr exists", false, motrPath)
 }
+check("All 16 transition .motr files valid XML (base + 15 presets)", motrPaths.count == 16 && motrFailures.isEmpty, motrFailures.isEmpty ? "\(motrPaths.count)/16" : "count=\(motrPaths.count) failures=\(motrFailures.joined(separator: "; "))")
 
 // 4. Load shipped precompiled default.metallib directly on GPU and verify all 8 kernels via reflection
 guard let device = MTLCreateSystemDefaultDevice() else {

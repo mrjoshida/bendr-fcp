@@ -2,7 +2,6 @@
 
 import Foundation
 import CoreMedia
-import FxPlug
 
 struct TransitionParams: Codable {
     // Transition, blend, and alpha law (5 floats)
@@ -14,7 +13,7 @@ struct TransitionParams: Codable {
 
     // Wipe geometry (8 floats)
     var wipeSoft: Float = 0.03      // Edge softness (0..1)
-    var wipeDetail: Float = 0.3     // Blinds/checker/noise frequency (0..1)
+    var wipeDetail: Float = 0.3     // Blinds / diagonal bars / noise frequency (0..1)
     var wipeX: Float = 0.0          // Wipe center X (-1..1)
     var wipeY: Float = 0.0          // Wipe center Y (-1..1)
     var wipeInv: Float = 0.0        // Invert wipe field (0/1)
@@ -143,14 +142,14 @@ struct TransitionState: BendrParams {
         return min(max(manualAbMix, 0.0), 1.0)
     }
 
-    /// Returns transition-local time wrapped inside [0, 1024) in Double before Float conversion
-    /// so float32 hash functions stay sharp on 01:00:00:00+ timelines.
+    /// Returns transition-local time wrapped inside [0, 256) in Double before Float conversion
+    /// so float32 hash functions stay sharp on 01:00:00:00+ timelines and untimed lookbacks.
     func localShaderTime(atTimeSec nowSec: Double) -> Float {
         guard nowSec.isFinite else { return 0.0 }
         let startSec = CMTimeGetSeconds(effectStartCMTime)
         let rel = (hasTiming && startSec.isFinite) ? max(0.0, nowSec - startSec) : nowSec
-        let wrapped = rel.truncatingRemainder(dividingBy: 1024.0)
-        return Float(wrapped >= 0.0 ? wrapped : (wrapped + 1024.0))
+        let wrapped = rel.truncatingRemainder(dividingBy: 256.0)
+        return Float(wrapped >= 0.0 ? wrapped : (wrapped + 256.0))
     }
 
     /// Returns chronological timestamps from oldest lookback frame through endTime.

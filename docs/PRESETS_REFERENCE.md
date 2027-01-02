@@ -1,6 +1,6 @@
 # BENDR Suite for Final Cut Pro — Presets Reference Guide
 
-This document provides a comprehensive catalog of all **84 curated presets** included with the BENDR suite for Final Cut Pro, organized across all 14 plugins.
+This document provides a comprehensive catalog of the **60 curated presets** included with the BENDR suite for Final Cut Pro across the 8 core plugins.
 
 Every preset is available as a drag-and-drop Motion Template in Final Cut Pro under the corresponding **BENDR** category in the Effects and Transitions browsers.
 
@@ -156,11 +156,21 @@ Every preset is available as a drag-and-drop Motion Template in Final Cut Pro un
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
-| **Clock Wipe Highlight** | Radial clock wipe with magenta neon edge highlight line. | `mixMode: Clock Wipe`, `wipeBord: 0.75`, `wipeBordCol: 0.5`, `wipeSoft: 0.03` |
-| **Diagonal Bars Wipe** | Multi-tile alternating diagonal stripe wipe transition. | `mixMode: Diagonal Bars`, `wipeRep: 4.0`, `wipeSoft: 0.05` |
-| **Blocks / Noise Wipe** | High-frequency random block/noise scatter wipe dissolve. | `mixMode: Blocks / Noise Wipe`, `wipeSoft: 0.2`, `wipeDetail: 0.6` |
-| **Luma Keyer Burn In** | Highlight luminance threshold key transition with soft border. | `mixMode: Cross Dissolve`, `mixKey: Luma Key (White / Fixed)`, `mixKeyThresh: 0.5`, `mixKeySoft: 0.2` |
-| **Slide Push Edge Line** | Directional slide push with highlighted seam border. | `mixMode: Slide Right`, `wipeBord: 0.8`, `wipeBordCol: 0.2` |
+| **Additive Flash Dissolve** | High-energy additive bloom crossfade with S-curve punch easing. | `mixMode: 0`, `mixBlend: 1`, `blendCurve: 0`, `easeCurve: 4` |
+| **Difference Phase Clash** | Midpoint difference blend inversion across outgoing and incoming clips. | `mixMode: 0`, `mixBlend: 3`, `blendCurve: 0`, `easeCurve: 1` |
+| **Screen Bloom Dissolve** | Screen blend transition with gentle bleed melt and analog chroma lag. | `mixMode: 0`, `mixBlend: 5`, `meltMode: 5`, `edgeAmt: 0.45`, `edgeHold: 0.45`, `edgeChroma: 0.4`, `easeCurve: 1` |
+| **Exclusion Analog Wash** | Smooth exclusion blend transition with classic analog midpoint wash. | `mixMode: 0`, `mixBlend: 7`, `blendCurve: 0`, `easeCurve: 1` |
+| **XOR Logic Glitch** | Bitwise 8-bit XOR blend transition accented by dirty crossbar line dropouts. | `mixMode: 0`, `mixBlend: 18`, `mixDirt: 0.35`, `mixDirtDrop: 0.4`, `easeCurve: 0` |
+| **Wrap Add Overdrive** | Modular wrap-add color rollover with bleed contour melt and chroma lag. | `mixMode: 0`, `mixBlend: 17`, `meltMode: 5`, `edgeAmt: 0.55`, `edgeHold: 0.55`, `edgeChroma: 0.6`, `easeCurve: 4` |
+| **Luma Burn (Bright First)** | Highlights bleed through first via high-gain luma sweep and screen blend. | `mixMode: 0`, `mixKey: 4`, `mixKeySoft: 0.22`, `mixKeyGain: 0.65`, `mixBlend: 5`, `easeCurve: 1` |
+| **Luma Shadow Pull (Dark First)** | Dark regions reveal the incoming shot first with a magenta key edge. | `mixMode: 0`, `mixKey: 5`, `mixKeySoft: 0.22`, `mixKeyEdge: 0.25`, `mixKeyEdgeCol: 4`, `easeCurve: 1` |
+| **Liquid Seam Bleed** | Deterministic recursive 9-tap Sobel bleed melt with overlay blend and chroma lag. | `mixMode: 0`, `meltMode: 5`, `edgeAmt: 1.1`, `edgeHold: 0.78`, `edgeWidth: 0.55`, `edgeChroma: 0.65`, `meltSoft: 0.35`, `mixBlend: 9`, `easeCurve: 1` |
+| **Wet Paint Drip Melt** | Directional recursive drip contour melt pulling bright history downward. | `mixMode: 0`, `meltMode: 4`, `edgeAmt: 1.0`, `edgeHold: 0.82`, `edgeWidth: 0.45`, `edgeSwirl: 0.0`, `meltSoft: 0.3`, `edgeChroma: 0.45`, `easeCurve: 1` |
+| **Organic Island Meld** | Previous-frame luminance opens drifting islands with subtle zoom and hue spin. | `mixMode: 0`, `meltMode: 3`, `edgeAmt: 0.95`, `edgeHold: 0.8`, `edgeWidth: 0.4`, `meltZoom: 0.2`, `meltHue: 0.15`, `meltSoft: 0.3`, `easeCurve: 1` |
+| **Feedback Spiral Dissolve** | Full-frame recursive swirl feedback trail with hue cycling and screen blend. | `mixMode: 0`, `meltMode: 1`, `edgeAmt: 0.85`, `edgeHold: 0.82`, `edgeSwirl: 0.35`, `meltZoom: 0.25`, `meltHue: 0.25`, `meltSoft: 0.35`, `mixBlend: 5`, `easeCurve: 1` |
+| **Edge Smear Wipe** | Horizontal wipe whose moving seam smears and creeps via recursive feedback. | `mixMode: 1`, `wipeSoft: 0.08`, `meltMode: 0`, `edgeAmt: 0.9`, `edgeHold: 0.85`, `edgeWidth: 0.5`, `edgeCreep: 0.6`, `edgeChroma: 0.5`, `easeCurve: 1` |
+| **Dirty Crossbar Cut** | Failing bench switcher with timebase knock, wrong-input snaps, and line dropouts. | `mixMode: 0`, `mixDirt: 0.85`, `mixDirtRate: 0.55`, `mixDirtKnock: 0.6`, `mixDirtCut: 0.75`, `mixDirtDrop: 0.7`, `mixDirtNoise: 0.45`, `easeCurve: 0` |
+| **Clock Wipe Neon Border** | Radial clock wipe with magenta bench-mixer edge border rule. | `mixMode: 10`, `wipeBord: 0.55`, `wipeBordCol: 4`, `wipeSoft: 0.04`, `easeCurve: 1` |
 
 ---
 

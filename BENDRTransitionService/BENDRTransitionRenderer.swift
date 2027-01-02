@@ -58,34 +58,12 @@ enum BENDRTransitionRenderer {
             throw BendrError.textureCreationFailed
         }
 
-        let lastIdx = steps.count - 1
-        func resolveFallback(in raw: [(tex: MTLTexture, flipY: Float)?], at index: Int) -> (MTLTexture, Float) {
-            if let direct = raw[index] {
-                return direct
-            }
-            // Single-clip intro/outro: if the current frame itself is missing, do not pull stale media
-            if raw[lastIdx] == nil {
-                return (transparentTex, flipYDst)
-            }
-            // Missing historical step: prefer nearest later valid frame, then nearest earlier valid frame
-            if index < lastIdx {
-                for j in (index + 1)...lastIdx {
-                    if let candidate = raw[j] { return candidate }
-                }
-            }
-            if index > 0 {
-                for j in stride(from: index - 1, through: 0, by: -1) {
-                    if let candidate = raw[j] { return candidate }
-                }
-            }
-            return (transparentTex, flipYDst)
-        }
-
+        let missingFallback: (MTLTexture, Float) = (transparentTex, flipYDst)
         var resolvedSteps: [ResolvedStep] = []
         resolvedSteps.reserveCapacity(steps.count)
         for i in 0..<steps.count {
-            let (texA, fA) = resolveFallback(in: rawA, at: i)
-            let (texB, fB) = resolveFallback(in: rawB, at: i)
+            let (texA, fA) = TransitionStepAlignment.resolveFallback(in: rawA, at: i, missingFallback: missingFallback)
+            let (texB, fB) = TransitionStepAlignment.resolveFallback(in: rawB, at: i, missingFallback: missingFallback)
             resolvedSteps.append(ResolvedStep(texA: texA, texB: texB, flipYA: fA, flipYB: fB, time: steps[i].time))
         }
 

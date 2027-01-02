@@ -168,8 +168,13 @@ for (kernelName, category) in kernelNames {
             }
             if category == "transition" {
                 floatPtr[0] = 0.5
-                floatPtr[42] = Float(texWidth)
-                floatPtr[43] = Float(texHeight)
+                floatPtr[41] = 1.0
+                floatPtr[42] = 1.0
+                floatPtr[43] = 1.0
+                floatPtr[44] = 1.0
+                floatPtr[45] = 0.0
+                floatPtr[46] = Float(texWidth)
+                floatPtr[47] = Float(texHeight)
             } else {
                 floatPtr[0] = 1.777 // srcAspect
                 floatPtr[1] = 1.0   // hasSrc
@@ -1012,13 +1017,13 @@ if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, param
     }
 }
 
-// 14. H6 regression: wrapped local time for 01:00:00:00+ timelines fires Dirty Mixer cleanly (whereas raw 3600s collapses)
+// 14. H6 regression: wrapped local time ([0, 256)) + folded dirtSeed keeps Dirty Mixer & noise active even at 528s / 1023.967s
 var localDirtFired = false
 var localDirtMax = 0.0
 for tick in 0..<12 {
     let timelineSec = 3600.0 + Double(tick) / (0.5 + 0.55 * 15.0) + 0.01
     let rel = max(0.0, timelineSec - 3600.0)
-    let wrapped = rel.truncatingRemainder(dividingBy: 1024.0)
+    let wrapped = rel.truncatingRemainder(dividingBy: 256.0)
     var pLocal = TestTransitionParams()
     pLocal.abMix = 0.5; pLocal.mixDirt = 0.85; pLocal.mixDirtRate = 0.55; pLocal.time = Float(wrapped)
     if runTransitionStep(inA: srcTex, inB: srcBTex, prev: srcTex, out: dstTex, params: &pLocal) {
@@ -1027,12 +1032,157 @@ for tick in 0..<12 {
         if diff > 1.0 { localDirtFired = true; break }
     }
 }
-if localDirtFired {
-    print("  ✅ bendrTransition wrapped local time at 01:00:00:00 fires Dirty Mixer (max vs plain=\(String(format: "%.2f", localDirtMax)))")
+func probeDirtyNoiseVariance(baseTime: Float, simRes: SIMD2<Float> = SIMD2<Float>(Float(texWidth), Float(texHeight))) -> Double {
+    guard let flatTex = device.makeTexture(descriptor: texDesc) else { return 0.0 }
+    var flatPx = [UInt8](repeating: 128, count: texWidth * texHeight * 4)
+    for i in stride(from: 3, to: flatPx.count, by: 4) { flatPx[i] = 255 }
+    flatTex.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: flatPx, bytesPerRow: texWidth * 4)
+
+    let dr: Float = 0.5 + 1.0 * 15.0
+    var maxVar = 0.0
+    for tick in 0..<16 {
+        var pNoise = TestTransitionParams()
+        pNoise.abMix = 0.5; pNoise.mixDirt = 0.85; pNoise.mixDirtRate = 1.0; pNoise.mixDirtNoise = 0.8
+        pNoise.mixDirtKnock = 0.0; pNoise.mixDirtCut = 0.0; pNoise.mixDirtDrop = 0.0
+        pNoise.res = simRes
+        pNoise.time = baseTime + Float(tick) / dr + 0.002
+        if runTransitionStep(inA: flatTex, inB: flatTex, prev: flatTex, out: dstTex, params: &pNoise) {
+            let px = readPixels(dstTex)
+            // Measure pure grain variance on flat gray (zero knock/cut/drop and desaturation is a no-op)
+            var sum = 0.0, sumSq = 0.0, n = 0.0
+            let y = texHeight / 2
+            for x in stride(from: 0, to: texWidth, by: 3) {
+                let i = (y * texWidth + x) * 4
+                let v = Double(px[i]) - 128.0
+                sum += v; sumSq += v * v; n += 1.0
+            }
+            let mean = sum / n
+            let variance = max(0.0, sumSq / n - mean * mean)
+            if variance > maxVar { maxVar = variance }
+        }
+    }
+    return maxVar
+}
+let var528 = probeDirtyNoiseVariance(baseTime: 528.0)
+let var1024 = probeDirtyNoiseVariance(baseTime: 1023.967)
+let var4K = probeDirtyNoiseVariance(baseTime: 528.0, simRes: SIMD2<Float>(3840, 2160))
+let var8K = probeDirtyNoiseVariance(baseTime: 528.0, simRes: SIMD2<Float>(7680, 4320))
+if localDirtFired && var528 > 4.0 && var1024 > 4.0 && var4K > 4.0 && var8K > 4.0 {
+    print("  ✅ bendrTransition Dirty Mixer & folded noise live on flat gray (max=\(String(format: "%.2f", localDirtMax)), var528=\(String(format: "%.1f", var528)), var1024=\(String(format: "%.1f", var1024)), var4K=\(String(format: "%.1f", var4K)), var8K=\(String(format: "%.1f", var8K)))")
     passCount += 1
 } else {
-    print("  ❌ bendrTransition wrapped local time at 01:00:00:00 did not fire Dirty Mixer (max=\(String(format: "%.2f", localDirtMax)))")
+    print("  ❌ bendrTransition Dirty Mixer / noise collapsed (fired=\(localDirtFired), max=\(String(format: "%.2f", localDirtMax)), var528=\(String(format: "%.1f", var528)), var1024=\(String(format: "%.1f", var1024)), var4K=\(String(format: "%.1f", var4K)), var8K=\(String(format: "%.1f", var8K)))")
     failCount += 1
+}
+
+// 15. C1 feathered-alpha continuity regression (RGBA16F): no 2x cliff between ab=0 and ab=1/255
+let f16TinyDesc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba16Float, width: 16, height: 16, mipmapped: false)
+f16TinyDesc.usage = [.shaderRead, .shaderWrite]
+if let tA = device.makeTexture(descriptor: f16TinyDesc),
+   let tB0 = device.makeTexture(descriptor: f16TinyDesc),
+   let tB1 = device.makeTexture(descriptor: f16TinyDesc),
+   let tOut0 = device.makeTexture(descriptor: f16TinyDesc),
+   let tOut1 = device.makeTexture(descriptor: f16TinyDesc),
+   let fn = library.makeFunction(name: "bendrTransition"),
+   let pipe = try? device.makeComputePipelineState(function: fn) {
+    var pxA = [Float16](repeating: 0, count: 16 * 16 * 4)
+    let pxB0 = [Float16](repeating: 0, count: 16 * 16 * 4)
+    var pxB1 = [Float16](repeating: 0, count: 16 * 16 * 4)
+    let epsA = Float16(1.0 / 255.0)
+    for i in stride(from: 0, to: pxA.count, by: 4) {
+        pxA[i] = 1.0; pxA[i + 3] = 1.0
+        pxB1[i + 1] = epsA; pxB1[i + 3] = epsA
+    }
+    tA.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: &pxA, bytesPerRow: 16 * 8)
+    tB0.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: pxB0, bytesPerRow: 16 * 8)
+    tB1.replace(region: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0, withBytes: &pxB1, bytesPerRow: 16 * 8)
+
+    var maxCliff: Float = 0.0
+    var premulBad = 0
+    var cbErrors = 0
+    for mode in [1, 4, 5, 9] {
+        var p = TestTransitionParams()
+        p.abMix = 0.5; p.mixBlend = Float(mode); p.blendCurve = 0.0; p.res = SIMD2<Float>(16, 16)
+        func evalTex(_ tb: MTLTexture, _ out: MTLTexture) -> [Float16] {
+            var res = [Float16](repeating: 0, count: 16 * 16 * 4)
+            if let cb = commandQueue.makeCommandBuffer(), let enc = cb.makeComputeCommandEncoder() {
+                enc.setComputePipelineState(pipe)
+                enc.setTexture(tA, index: 0); enc.setTexture(tb, index: 1); enc.setTexture(tA, index: 2); enc.setTexture(out, index: 3)
+                enc.setBytes(&p, length: MemoryLayout<TestTransitionParams>.stride, index: 0)
+                enc.dispatchThreadgroups(MTLSize(width: 2, height: 2, depth: 1), threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+                enc.endEncoding(); cb.commit(); cb.waitUntilCompleted()
+                if cb.error != nil { cbErrors += 1 }
+                out.getBytes(&res, bytesPerRow: 16 * 8, from: MTLRegionMake2D(0, 0, 16, 16), mipmapLevel: 0)
+            }
+            return res
+        }
+        let o0 = evalTex(tB0, tOut0)
+        let o1 = evalTex(tB1, tOut1)
+        for c in 0..<4 {
+            let d = abs(Float(o1[c]) - Float(o0[c]))
+            if d > maxCliff { maxCliff = d }
+        }
+        let a1 = Float(o1[3])
+        if Float(o1[0]) > a1 + 1e-4 || Float(o1[1]) > a1 + 1e-4 || Float(o1[2]) > a1 + 1e-4 {
+            premulBad += 1
+        }
+    }
+    if maxCliff < 0.02 && premulBad == 0 && cbErrors == 0 {
+        print("  ✅ bendrTransition feathered alpha continuity C0 across modes [1,4,5,9] (maxDiff=\(String(format: "%.5f", maxCliff)), premulBad=\(premulBad))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition feathered alpha halo cliff detected (maxDiff=\(String(format: "%.5f", maxCliff)), premulBad=\(premulBad), cbErrors=\(cbErrors))")
+        failCount += 1
+    }
+}
+
+// 16. Mixed-origin 4-step BLEED melt parity (hasPrev=1 on steps 1..3)
+if let p0 = device.makeTexture(descriptor: texDesc),
+   let q0 = device.makeTexture(descriptor: texDesc),
+   let p1 = device.makeTexture(descriptor: texDesc),
+   let q1 = device.makeTexture(descriptor: texDesc),
+   let dstBL = device.makeTexture(descriptor: texDesc),
+   let dstMix = device.makeTexture(descriptor: texDesc),
+   let bFlip = device.makeTexture(descriptor: texDesc) {
+    let rowBytes = texWidth * 4
+    var srcBFlip = [UInt8](repeating: 0, count: srcBPixels.count)
+    for y in 0..<texHeight {
+        let sy = texHeight - 1 - y
+        srcBFlip.replaceSubrange((y * rowBytes)..<((y + 1) * rowBytes), with: srcBPixels[(sy * rowBytes)..<((sy + 1) * rowBytes)])
+    }
+    bFlip.replace(region: MTLRegionMake2D(0, 0, texWidth, texHeight), mipmapLevel: 0, withBytes: srcBFlip, bytesPerRow: rowBytes)
+
+    var allOk = true
+    for s in 0..<4 {
+        var pB = TestTransitionParams()
+        pB.abMix = Float(s + 1) / 5.0; pB.meltMode = 5.0; pB.edgeAmt = 1.1; pB.edgeHold = 0.78
+        pB.flipYDst = 0.0; pB.flipYA = 0.0; pB.flipYB = 0.0; pB.flipYPrev = 0.0
+        pB.hasPrev = (s == 0) ? 0.0 : 1.0
+        let prevBL = (s == 0) ? srcTex : ((s % 2 == 1) ? p0 : q0)
+        let outBL = (s == 3) ? dstBL : ((s % 2 == 0) ? p0 : q0)
+        if !runTransitionStep(inA: srcTex, inB: srcBTex, prev: prevBL, out: outBL, params: &pB) { allOk = false }
+
+        var pM = pB
+        pM.flipYDst = 1.0; pM.flipYA = 0.0; pM.flipYB = 1.0; pM.flipYPrev = (s == 0) ? 0.0 : 1.0
+        let prevMix = (s == 0) ? srcTex : ((s % 2 == 1) ? p1 : q1)
+        let outMix = (s == 3) ? dstMix : ((s % 2 == 0) ? p1 : q1)
+        if !runTransitionStep(inA: srcTex, inB: bFlip, prev: prevMix, out: outMix, params: &pM) { allOk = false }
+    }
+    let blOut = readPixels(dstBL)
+    let mixRaw = readPixels(dstMix)
+    var mixFlipped = [UInt8](repeating: 0, count: mixRaw.count)
+    for y in 0..<texHeight {
+        let sy = texHeight - 1 - y
+        mixFlipped.replaceSubrange((y * rowBytes)..<((y + 1) * rowBytes), with: mixRaw[(sy * rowBytes)..<((sy + 1) * rowBytes)])
+    }
+    let meltDiff = meanAbsDiff(blOut, mixFlipped)
+    if allOk && meltDiff < 0.02 {
+        print("  ✅ bendrTransition 4-step mixed-origin BLEED melt parity exact (diff=\(String(format: "%.4f", meltDiff)))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrTransition 4-step mixed-origin BLEED melt drifted (allOk=\(allOk), diff=\(String(format: "%.4f", meltDiff)))")
+        failCount += 1
+    }
 }
 
 print("==================================================")
