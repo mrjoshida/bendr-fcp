@@ -861,11 +861,11 @@ def install_templates(out_dir=None):
     # Remove stale templates for dropped plugins
     for old_name in LEGACY_DROPPED_PLUGINS:
         for old_path in [effects_base / "BENDR" / old_name, transitions_base / "BENDR" / old_name]:
-            if old_path.exists():
+            if old_path.exists() and not old_path.is_symlink():
                 shutil.rmtree(old_path)
     for old_cat in LEGACY_DROPPED_CATEGORIES:
         for old_path in [effects_base / old_cat, transitions_base / old_cat]:
-            if old_path.exists():
+            if old_path.exists() and not old_path.is_symlink():
                 shutil.rmtree(old_path)
     if (transitions_base / "BENDR").exists() and not any((transitions_base / "BENDR").iterdir()):
         (transitions_base / "BENDR").rmdir()
@@ -951,7 +951,7 @@ def install_templates(out_dir=None):
         if not root.exists():
             continue
         for cat_dir in list(root.iterdir()):
-            if not cat_dir.is_dir():
+            if not cat_dir.is_dir() or cat_dir.is_symlink():
                 continue
             if cat_dir.name != "BENDR" and not cat_dir.name.startswith("BENDR - "):
                 continue

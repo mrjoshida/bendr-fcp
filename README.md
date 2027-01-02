@@ -4,7 +4,7 @@ Native FxPlug 4 plugin suite bringing [BENDR](https://github.com/mrjoshida/bendr
 
 ## Core 8 Plugins (7 Effects + 1 Native A/B Transition)
 
-These 7 effects map cleanly to FxPlug 4's stateless single-frame `FxTileableEffect` model, and `BENDR Transition` adds a full two-source native `.motr` transition with deterministic bounded-lookback melts (up to 12 frames unrolled on GPU per frame, zero mutable cross-frame state):
+These 7 effects map cleanly to FxPlug 4's stateless single-frame `FxTileableEffect` model, and `BENDR Transition` adds a full two-source native `.motr` transition with deterministic bounded-lookback melts (up to 12 to 18 frames, 0.5s capped at 18 frames, unrolled on GPU per frame with zero mutable cross-frame state):
 
 | Plugin | UUID | Type | Description |
 |--------|------|------|-------------|
@@ -54,9 +54,10 @@ bash Scripts/run_suite.sh --out-dir /tmp/bendr-templates
 The suite validates:
 1. Real Apple `xcrun metal` + `metallib` compilation and linking (`Scripts/verify_metal.sh`)
 2. Byte-for-byte Swift-to-Metal parameter struct ABI layout across all 8 plugins (`Scripts/test_struct_alignments.swift`)
-3. Live GPU compute execution and v39 + deterministic transition melt functional checks (`Scripts/headless_render_test.swift`)
-4. 1080p visual snapshot verification (`Scripts/render_snapshots.swift`)
-5. Motion Template `.moef` and `.motr` generation (`Scripts/make_templates.py`)
+3. Pure-Swift unit tests for channel tile alignment, transition timing/wrapping, and texture pool budgets (`Scripts/test_transition_logic.swift`)
+4. Live GPU compute execution and v39 + deterministic transition melt functional checks (`Scripts/headless_render_test.swift`)
+5. 1080p visual snapshot verification (`Scripts/render_snapshots.swift`)
+6. Motion Template `.moef` and `.motr` generation (`Scripts/make_templates.py`)
 
 ## Architecture
 

@@ -135,7 +135,7 @@ final class BendrMetalContext {
             mipmapped: false
         )
         desc.usage = [.shaderRead]
-        desc.storageMode = .shared
+        desc.storageMode = device.hasUnifiedMemory ? .shared : .managed
         guard let tex = device.makeTexture(descriptor: desc) else {
             return nil
         }

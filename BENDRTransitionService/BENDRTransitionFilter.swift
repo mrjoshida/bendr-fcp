@@ -267,9 +267,10 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         requests.reserveCapacity(stepTimes.count * 2)
 
         for sampleTime in stepTimes {
-            if let reqA = FxImageTileRequest(source: .effectClip, time: sampleTime, includeFilters: true, parameterID: 0),
-               let reqB = FxImageTileRequest(source: .parameter, time: sampleTime, includeFilters: true, parameterID: TransitionParamID.transitionB.rawValue) {
+            if let reqA = FxImageTileRequest(source: .effectClip, time: sampleTime, includeFilters: true, parameterID: 0) {
                 requests.append(reqA)
+            }
+            if let reqB = FxImageTileRequest(source: .parameter, time: sampleTime, includeFilters: true, parameterID: TransitionParamID.transitionB.rawValue) {
                 requests.append(reqB)
             }
         }
@@ -303,53 +304,6 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         }
     }
 
-    private static func matchTiles(
-        in tiles: [FxImageTile],
-        stepTimes: [CMTime],
-        toleranceSec: Double
-    ) -> [FxImageTile?] {
-        let totalSteps = stepTimes.count
-        guard totalSteps > 0 else { return [] }
-        guard !tiles.isEmpty else { return Array(repeating: nil, count: totalSteps) }
-
-        var matched = Array<FxImageTile?>(repeating: nil, count: totalSteps)
-        var anyTimestampMatch = false
-
-        for (stepIndex, targetTime) in stepTimes.enumerated() {
-            if targetTime.isValid && !targetTime.isIndefinite {
-                let targetSec = CMTimeGetSeconds(targetTime)
-                var bestTile: FxImageTile?
-                var bestDelta = Double.greatestFiniteMagnitude
-                for tile in tiles {
-                    let mt = tile.mediaTime
-                    guard mt.isValid && !mt.isIndefinite else { continue }
-                    let delta = abs(CMTimeGetSeconds(mt) - targetSec)
-                    if delta <= toleranceSec && delta < bestDelta {
-                        bestDelta = delta
-                        bestTile = tile
-                    }
-                }
-                if let bestTile = bestTile {
-                    matched[stepIndex] = bestTile
-                    anyTimestampMatch = true
-                    continue
-                }
-            }
-
-            if tiles.count == totalSteps {
-                matched[stepIndex] = tiles[stepIndex]
-            }
-        }
-
-        // If mediaTime is offset/scaled relative to timeline requestTime and a historical
-        // tile errored out (1 < tiles.count < totalSteps), keep the latest valid tile for the current frame.
-        let lastIdx = totalSteps - 1
-        if matched[lastIdx] == nil && !anyTimestampMatch {
-            matched[lastIdx] = tiles.last
-        }
-        return matched
-    }
-
     public func renderDestinationImage(_ destinationImage: FxImageTile, sourceImages: [FxImageTile], pluginState: Data?, at renderTime: CMTime) throws {
         guard let pluginState = pluginState,
               let state = try? TransitionState.decode(from: pluginState) else {
@@ -360,15 +314,16 @@ public class BENDRTransitionFilter: NSObject, FxTileableEffect {
         let frameDurSec = CMTimeGetSeconds(state.frameDurationCMTime)
         let toleranceSec = max((frameDurSec.isFinite && frameDurSec > 0.0) ? (0.55 * frameDurSec) : 0.02, 1e-3)
 
-        let aTiles = sourceImages.filter { $0.imageSource == .effectClip && $0.requestError == nil }
-        let bTiles = sourceImages.filter {
-            $0.imageSource == .parameter
-                && $0.parameterID == TransitionParamID.transitionB.rawValue
-                && $0.requestError == nil
-        }
+        // Partition by channel before checking requestError so failed slots remain visible for 1:1 alignment
+        let rawA = sourceImages
+            .filter { $0.imageSource == .effectClip }
+            .map { TransitionTileCandidate(item: $0, mediaTime: $0.mediaTime, hasError: $0.requestError != nil) }
+        let rawB = sourceImages
+            .filter { $0.imageSource == .parameter && $0.parameterID == TransitionParamID.transitionB.rawValue }
+            .map { TransitionTileCandidate(item: $0, mediaTime: $0.mediaTime, hasError: $0.requestError != nil) }
 
-        let matchedA = Self.matchTiles(in: aTiles, stepTimes: stepTimes, toleranceSec: toleranceSec)
-        let matchedB = Self.matchTiles(in: bTiles, stepTimes: stepTimes, toleranceSec: toleranceSec)
+        let matchedA = TransitionStepAlignment.alignChannelSteps(rawTiles: rawA, stepTimes: stepTimes, toleranceSec: toleranceSec)
+        let matchedB = TransitionStepAlignment.alignChannelSteps(rawTiles: rawB, stepTimes: stepTimes, toleranceSec: toleranceSec)
 
         var steps: [(tileA: FxImageTile?, tileB: FxImageTile?, time: CMTime)] = []
         steps.reserveCapacity(stepTimes.count)
