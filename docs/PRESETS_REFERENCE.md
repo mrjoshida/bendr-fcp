@@ -34,24 +34,7 @@ Every preset is available as a drag-and-drop Motion Template in Final Cut Pro un
 
 ---
 
-## 3. BENDR Feedback (`BENDR - Feedback`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **Droste Tunnel** | Infinite optical corridor feedback tunnel with subtle edge diffusion. | `fbAmount: 0.9`, `fbZoom: 0.2`, `fbBlur: 0.06`, `fbNoise: 0.05`, `fbNL: Tanh` |
-| **Rainbow Tunnel** | Recursive feedback loop with rotating spectral HSV hue dispersion. | `fbAmount: 0.92`, `fbZoom: 0.2`, `fbHue: 0.05`, `fbSat: 1.02`, `fbNL: Tanh` |
-| **Slow Vortex** | Gentle vortex swirling feedback with chromatic trail drift. | `fbAmount: 0.94`, `fbZoom: 0.05`, `fbRotate: 0.07`, `fbHue: 0.02`, `fbNL: Tanh` |
-| **9-Fold Mandala** | Resonant rotational feedback locked into a 9-arm mandala structure. | `fbAmount: 0.94`, `fbZoom: 0.017`, `fbRotate: 0.7`, `fbSharp: 0.3`, `fbNL: Tanh` |
-| **Howl-Around** | Classic howling video amplifier overdrive loop with high gain. | `fbAmount: 0.99`, `fbDrive: 3.0`, `fbSharp: 1.0`, `fbNoise: 0.6`, `fbNL: Linear` |
-| **Comet Trails** | Luminescent light streaks with directional horizontal shear. | `fbAmount: 0.9`, `fbShiftX: 0.066`, `fbNoise: 0.03`, `fbBlend: Screen` |
-| **Turing Labyrinth** | Reaction-diffusion pattern formation using Difference-of-Gaussians filtering. | `fbAmount: 0.97`, `fbBlur: 0.13`, `fbBlur2: 0.4`, `fbSharp: 1.1`, `fbThresh: 0.5` |
-| **Cellular Automata** | Organic living cellular feedback structures created by threshold folding. | `fbAmount: 0.96`, `fbZoom: -0.007`, `fbBlur: 0.22`, `fbSharp: 1.2`, `fbThresh: 0.48` |
-| **Fire Column** | Upward thermal convection feedback smear with warm fiery gain. | `fbAmount: 0.95`, `fbZoom: -0.04`, `fbShiftY: -0.04`, `fbGainR: 1.15`, `fbGainB: 0.8` |
-| **Crystalline Rosette** | High-frequency resonant geometric rosette feedback crystal. | `fbAmount: 0.94`, `fbZoom: 0.033`, `fbRotate: 0.26`, `fbSharp: 1.5` |
-
----
-
-## 4. BENDR Colour (`BENDR - Colour`)
+## 3. BENDR Colour (`BENDR - Colour`)
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
@@ -66,93 +49,58 @@ Every preset is available as a drag-and-drop Motion Template in Final Cut Pro un
 
 ---
 
-## 5. BENDR Scan (`BENDR - Scan`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **Rutt-Etra Raster** | Classic 1970s Rutt-Etra cathode-ray video deflection synthesizer. | `scanLines: 120`, `scanAmt: 0.65`, `scanVel: 0.8`, `scanTiltX: 0.15`, `scanPersp: 0.4` |
-| **Oscilloscope Wobble** | High-amplitude sine/LFO beam deflection with Lissajous harmonic modulation. | `scanLines: 80`, `scanAmt: 0.8`, `scanVel: 1.2`, `scanWobAmt: 0.5`, `scanLissa: 0.3` |
-| **Paik-Abe Synthesis** | Nam June Paik & Shuya Abe style video synthesizer 3D deflection raster. | `scanLines: 160`, `scanAmt: 0.9`, `scanPersp: 0.6`, `scanTiltX: 0.3`, `scanLissa: 0.4` |
-| **Topographic Terrain** | S-curve isometric depth scan mesh creating topographic relief landscape. | `scanLines: 180`, `scanAmt: 0.5`, `scanTiltX: 0.45`, `scanPersp: 0.7`, `scanCurve: 0.35` |
-| **Lissajous Beam Crash** | Deflection coil collapse generating intersecting Lissajous figures. | `scanLines: 60`, `scanAmt: 1.2`, `scanWobAmt: 0.8`, `scanLissa: 0.8`, `scanGain: 1.8` |
-| **Vertical Slit Deflection**| High line count vertical deflection raster with velocity modulation. | `scanLines: 240`, `scanAmt: 0.7`, `scanVel: 1.4`, `scanPersp: 0.5`, `scanGain: 1.3` |
-
----
-
-## 6. BENDR Corrupt (`BENDR - Corrupt`)
+## 4. BENDR Corrupt (`BENDR - Corrupt`)
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
 | **Datamosh Macroblocks** | Macroblock displacement and drift warping simulating dropped P-frames. | `blockShift: 0.75`, `blockSize: 0.45`, `fmWarp: 0.45`, `driftWarp: 0.35` |
 | **Pixel Sort Cascade** | Directional luminance threshold scanline pixel sorting cascade. | `pixelSort: 0.9`, `sortThresh: 0.42`, `driftWarp: 0.12` |
 | **Halftone Dot Matrix** | High-contrast screen-printing halftone dot matrix rasterization. | `dotify: 0.92`, `dotSize: 0.45` |
-| **DCT Quantization Crush**| 8x8 Discrete Cosine Transform high-frequency block quantizer crushing. | `dctAmt: 0.85`, `dctQ: 0.7`, `dctTilt: 0.4`, `dctChroma: 0.8`, `dctBlock: 0.5` |
-| **JPEGs Compression Decay**| Aggressive JPEG recompression decay with macroblock shifting. | `blockShift: 0.55`, `blockSize: 0.4`, `dctAmt: 0.9`, `dctQ: 0.85`, `pixelSort: 0.25` |
+| **DCT Quantization Crush** | 8x8 Discrete Cosine Transform high-frequency block quantizer crushing. | `dctAmt: 0.85`, `dctQ: 0.7`, `dctTilt: 0.4`, `dctChroma: 0.8`, `dctBlock: 0.5` |
+| **JPEGs Compression Decay** | Aggressive JPEG recompression decay with macroblock shifting. | `blockShift: 0.55`, `blockSize: 0.4`, `dctAmt: 0.9`, `dctQ: 0.85`, `pixelSort: 0.25` |
 | **FM Warp Drift** | High-frequency FM coordinate modulation and horizontal shearing. | `fmWarp: 0.7`, `driftWarp: 0.5`, `blockShift: 0.3`, `blockSize: 0.25` |
 
 ---
 
-## 7. BENDR Melt (`BENDR - Melt`)
+## 5. BENDR Signal Lab (`BENDR - Signal Lab`)
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
-| **Liquid Melt** | Viscous fluid smear and chromatic dispersion along detected edges. | `meltMode: Edge Smear`, `edgeAmt: 1.2`, `edgeHold: 0.85`, `edgeSwirl: 0.5`, `edgeChroma: 0.7` |
-| **Gravity Drip** | Downward liquid dripping and trailing edge creep. | `meltMode: Gravity Melt`, `edgeAmt: 1.6`, `edgeHold: 0.92`, `edgeCreep: 0.8`, `edgeChroma: 0.85` |
-| **Wet Paint Smear** | Soft lateral paint dispersion with color bleeding. | `meltMode: Edge Smear`, `edgeAmt: 1.8`, `edgeHold: 0.86`, `meltSoft: 0.55`, `edgeChroma: 0.65` |
-| **Spiral Melt Vortex** | Centrifugal rotational fluid advection and chromatic swirling. | `meltMode: Spiral Feedback`, `edgeAmt: 1.4`, `edgeHold: 0.9`, `edgeSwirl: 0.6`, `meltZoom: 0.3` |
-| **Zoom Bleed Smear** | Radial zoom expansion and highlight color smear. | `meltMode: Motion Driven`, `edgeAmt: 1.5`, `edgeHold: 0.88`, `meltZoom: 0.7`, `edgeChroma: 0.75` |
-
----
-
-## 8. BENDR Dirty (`BENDR - Dirty`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **Crossbar Glitch Fault** | Intermittent video switcher crossbar routing faults and dropouts. | `mixDirt: 0.85`, `mixDirtRate: 0.7`, `mixDirtKnock: 0.6`, `mixDirtDrop: 0.65` |
-| **Timebase Knock Jitter** | Timebase corrector synchronization knock and horizontal line shear. | `mixDirt: 0.9`, `mixDirtRate: 0.9`, `mixDirtKnock: 0.95`, `mixDirtDrop: 0.3` |
-| **Dropout Storm** | Dense scanline dropout bands and digital switching flashes. | `mixDirt: 0.95`, `mixDirtRate: 0.8`, `mixDirtKnock: 0.4`, `mixDirtDrop: 0.9`, `mixDirtCut: 0.7` |
-| **Desk Power Sag** | Analog video console power rail sag, noise bursts, and sync flicker. | `mixDirt: 0.7`, `mixDirtRate: 0.4`, `mixDirtKnock: 0.5`, `mixDirtDrop: 0.5`, `mixDirtNoise: 0.7` |
-
----
-
-## 9. BENDR Flow (`BENDR - Flow`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **Optical Flow Curl Noise**| Multi-scale curl noise turbulent advection vector field. | `flowField: Curl Noise`, `moshVec: 0.85`, `flowGain: 1.8`, `flowCurl: 0.7`, `mosh: 0.3` |
-| **Datamosh P-Frame Drag** | Aggressive P-frame motion vector hold and directional shove. | `flowField: Motion`, `mosh: 0.93`, `moshVec: 0.85`, `flowGain: 1.4`, `flowSharp: 0.2` |
-| **Contour Vector Crawl** | Flow vector field guided along high-contrast object contours. | `flowField: Contour`, `mosh: 0.9`, `moshVec: 0.7`, `flowCurl: 0.35`, `flowGain: 1.6` |
-| **Turbulence Swirl Vortex**| Rotational fluid vortices with dynamic chromatic advection. | `flowField: Spiral`, `swirl: 0.8`, `swirlScale: 0.4`, `swirlSpeed: 0.3`, `flowGain: 1.5` |
-| **Vector Trash Block Mosh**| Corrupted macroblock vector trash and motion block displacement. | `flowField: Motion`, `moshBlock: 0.8`, `moshBlockSize: 0.85`, `moshRate: 0.42`, `mosh: 0.6` |
-
----
-
-## 10. BENDR Signal Lab (`BENDR - Signal Lab`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **1-Bit Bayer Dither Crush**| Vintage 4x4 Bayer matrix ordered dither with monochrome crushing. | `bitCrush: 0.9`, `bitScale: 0.4` |
+| **1-Bit Bayer Dither Crush** | Vintage 4x4 Bayer matrix ordered dither with monochrome crushing. | `bitCrush: 0.9`, `bitScale: 0.4` |
 | **FM Carrier Modulation** | RF carrier frequency modulation synthesis on video scanlines. | `fmAmt: 0.85`, `fmCarrier: 0.4` |
 | **Slitscan Time Warp** | Continuous time-domain raster slit scanning displacement. | `slitscan: 0.8`, `slitDir: Horizontal` |
 | **PNG Avalanche Glitch** | Lossless PNG predictive filter reconstruction error avalanche. | `pngAmt: 0.85`, `pngRun: 0.6` |
-| **NTSC Crosstalk Fringing**| 3.58 MHz color subcarrier crosstalk and high-frequency fringing. | `ntscArt: 0.9`, `ntscFringe: 0.7`, `snow: 0.3`, `snowAniso: 0.5` |
+| **NTSC Crosstalk Fringing** | 3.58 MHz color subcarrier crosstalk and high-frequency fringing. | `ntscArt: 0.9`, `ntscFringe: 0.7`, `snow: 0.3`, `snowAniso: 0.5` |
 | **Radial Field Warp** | Polar coordinate field synthesis with color phase modulation. | `fieldMod: 0.8`, `fieldSrc: Radial`, `fieldWarp: 0.6`, `fieldHue: 0.4` |
 
 ---
 
-## 11. BENDR Synth (`BENDR - Synth`)
+## 6. BENDR Optics (`BENDR - Optics`)
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
-| **Starburst FM** | 8-point wavefolded starburst oscillator with quadrature cross-FM. | `shape: Starburst`, `colmode: HSV Spectrum`, `genFM: 0.45`, `genFold: 0.6`, `genFoldN: 8.0` |
-| **Spiral Drive** | Rotating wavefolded spiral oscillator with harmonic spectrum mapper. | `shape: Spiral`, `wave: Triangle`, `colmode: HSV Spectrum`, `genFoldN: 6.0`, `genFold: 0.25` |
-| **Hard Geometric Shapes** | Analog comparator threshold square wave kaleidoscope pattern. | `shape: Grid`, `wave: Square`, `colmode: Duotone`, `genComp: 1.0`, `genThresh: 0.5` |
-| **Plasma Rainbow Bands** | Cross-modulated Lissajous plasma with rainbow harmonic spectrum. | `shape: Plasma`, `colmode: Harmonic Bands`, `genFM: 0.55`, `genBands: 9.0`, `genSpread: 1.6` |
-| **Folded Radial Rings** | High-symmetry concentric wavefolded rings with domain warping. | `shape: Radial`, `colmode: RGB Phase`, `genFold: 0.6`, `genWarp: 0.45`, `genSpread: 1.3` |
+| **Retro Camcorder HUD** | Authentic VHS camcorder OSD (REC dot + battery + timecode) and lens flare. | `osdShow: 1.0`, `osdGlow: 0.7`, `lensCA: 0.4`, `vignette: 0.4`, `grain: 0.2` |
+| **Anamorphic Blue Streak and Bloom** | Horizontal anamorphic flare streak on highlights with optical bloom. | `lensStreak: 0.85`, `streakHue: 0.6`, `bloom: 0.65`, `halation: 0.5`, `vignette: 0.4` |
+| **Vintage Film Halation and Grain** | Warm red film halation, heavy stock grain, scratches, and light leaks. | `halation: 0.85`, `bloom: 0.4`, `grain: 0.4`, `lightLeak: 0.4`, `scratches: 0.35` |
+| **Dirty Glass and Flare** | Smudged front lens element, warm edge light leak, and vignette. | `lensSmudge: 0.7`, `lightLeak: 0.6`, `bloom: 0.5`, `vignette: 0.45` |
+| **Heavy Chromatic Aberration** | Extreme radial red-cyan optical dispersion and edge fringing. | `lensCA: 0.9`, `lensStreak: 0.3`, `vignette: 0.5`, `grain: 0.15` |
+| **Vision3 500T Photochemical Grain** | Organic 35mm CMY photochemical film grain with warm red halation and subtle bloom. | `grain: 0.45`, `grainModel: 1`, `grainSize: 1.25`, `grainChroma: 0.42`, `halation: 0.55`, `bloom: 0.28`, `bloomRad: 0.35`, `vignette: 0.32` |
 
 ---
 
-## 12. BENDR Transition (`BENDR - Transitions`)
+## 7. BENDR Grade (`BENDR - Grade`)
+
+| Preset Name | Description | Key Dialed Parameters |
+|---|---|---|
+| **Sodium Night Print** | Warm tungsten streetlamp contrast with subtle Sodium Night palette chromatic grade. | `gradeMix: 1.0`, `gradeExposure: 0.1`, `gradeBlack: 0.03`, `gradeWhite: 0.96`, `gradeContrast: 1.24`, `gradeGamma: 0.94`, `gradeSat: 1.15`, `gradeVib: 0.28`, `gradeWarmth: 0.25`, `gradeTint: -0.06`, `gradePalettePreset: 6`, `gradePal: 0.45`, `gradePalMethod: 0`, `gradePalSmooth: 1.0` |
+| **Riso Pink Blue Zine** | Risograph two-ink pink and cobalt gradient map with ordered Bayer 4x4 dithering. | `gradeMix: 1.0`, `gradeContrast: 1.22`, `gradePalettePreset: 7`, `gradeGradMap: 0.85`, `gradeDither: 0.35`, `gradeDitherKind: 1` |
+| **Sepia Bleach Bypass** | High-contrast desaturated silver print with warm sepia palette wash. | `gradeMix: 1.0`, `gradeBlack: 0.05`, `gradeContrast: 1.38`, `gradeGamma: 0.9`, `gradeSat: 0.45`, `gradeWarmth: 0.18`, `gradePalettePreset: 5`, `gradePal: 0.55`, `gradePalMethod: 4` |
+| **Thermal Infrared Palette** | False-color thermal camera gradient palette map with subtle Bayer dithering. | `gradeMix: 1.0`, `gradePalettePreset: 8`, `gradePal: 0.92`, `gradePalMethod: 1`, `gradePalSmooth: 1.0`, `gradeDither: 0.25`, `gradeDitherKind: 1` |
+| **4-Tone Green LCD Dither** | Handheld 4-tone olive LCD palette restriction with Bayer 4x4 ordered dithering. | `gradeMix: 1.0`, `gradeContrast: 1.15`, `gradePalettePreset: 2`, `gradeRestrict: 1.0`, `gradeDither: 0.65`, `gradeDitherKind: 1` |
+
+---
+
+## 8. BENDR Transition (`BENDR - Transitions`)
 
 | Preset Name | Description | Key Dialed Parameters |
 |---|---|---|
@@ -171,27 +119,3 @@ Every preset is available as a drag-and-drop Motion Template in Final Cut Pro un
 | **Edge Smear Wipe** | Horizontal wipe whose moving seam smears and creeps via recursive feedback. | `mixMode: 1`, `wipeSoft: 0.08`, `meltMode: 0`, `edgeAmt: 0.9`, `edgeHold: 0.85`, `edgeWidth: 0.5`, `edgeCreep: 0.6`, `edgeChroma: 0.5`, `easeCurve: 1` |
 | **Dirty Crossbar Cut** | Failing bench switcher with timebase knock, wrong-input snaps, and line dropouts. | `mixMode: 0`, `mixDirt: 0.85`, `mixDirtRate: 0.55`, `mixDirtKnock: 0.6`, `mixDirtCut: 0.75`, `mixDirtDrop: 0.7`, `mixDirtNoise: 0.45`, `easeCurve: 0` |
 | **Clock Wipe Neon Border** | Radial clock wipe with magenta bench-mixer edge border rule. | `mixMode: 10`, `wipeBord: 0.55`, `wipeBordCol: 4`, `wipeSoft: 0.04`, `easeCurve: 1` |
-
----
-
-## 13. BENDR Spatial (`BENDR - Spatial`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **80s Triangle Kaleidoscope**| 3-fold triangular kaleidoscopic mirror symmetry fold. | `kaleido: 1.0`, `kaleidoN: 3.0`, `kaleidoRot: 0.15`, `srcZoom: 0.15` |
-| **Blade Runner Hexagon Fold**| 6-fold radial kaleidoscope with rotation and zoom. | `kaleido: 1.0`, `kaleidoN: 6.0`, `kaleidoRot: -0.1`, `srcZoom: 0.2` |
-| **4x4 Video Wall Grid** | Multi-screen 16-tile array matrix video wall. | `multiN: 4.0`, `srcZoom: 0.0` |
-| **Time Displacement Warp** | Luminance-driven temporal mapping and displacement warp. | `tdAmt: 0.7`, `tdMap: Luma Map`, `tdSpread: 0.8`, `tdSoft: 1.0`, `tdWarp: 0.3` |
-| **Camera Shake and Drift** | Dynamic handheld camera jitter, shake, and rotation drift. | `shake: 0.6`, `shakeRate: 1.5`, `srcZoom: 0.1` |
-
----
-
-## 14. BENDR Optics (`BENDR - Optics`)
-
-| Preset Name | Description | Key Dialed Parameters |
-|---|---|---|
-| **Retro Camcorder HUD** | Authentic VHS camcorder OSD (REC dot + battery + timecode) and lens flare. | `osdShow: 1.0`, `osdGlow: 0.7`, `lensCA: 0.4`, `vignette: 0.4`, `grain: 0.2` |
-| **Anamorphic Blue Streak and Bloom**| Horizontal anamorphic flare streak on highlights with optical bloom. | `lensStreak: 0.85`, `streakHue: 0.6`, `bloom: 0.65`, `halation: 0.5`, `vignette: 0.4` |
-| **Vintage Film Halation and Grain**| Warm red film halation, heavy stock grain, scratches, and light leaks. | `halation: 0.85`, `bloom: 0.4`, `grain: 0.4`, `lightLeak: 0.4`, `scratches: 0.35` |
-| **Dirty Glass and Flare** | Smudged front lens element, warm edge light leak, and vignette. | `lensSmudge: 0.7`, `lightLeak: 0.6`, `bloom: 0.5`, `vignette: 0.45` |
-| **Heavy Chromatic Aberration**| Extreme radial red-cyan optical dispersion and edge fringing. | `lensCA: 0.9`, `lensStreak: 0.3`, `vignette: 0.5`, `grain: 0.15` |

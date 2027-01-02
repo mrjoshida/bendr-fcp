@@ -668,8 +668,9 @@ kernel void bendrTransition(
         if (p.mixDirtNoise > 0.002) {
             float nx = floor(uv.x * safeRes.x / 3.0);
             float ny = floor(uv.y * safeRes.y);
-            // Fold both x and y hash coordinates into small ranges so float32 h21 keeps precision at 4K/8K
-            float nseed = fract(fract(nx * 0.137) + fract(ny * 0.719)) * 16.0;
+            // Fold both x and y with 2D plastic-constant (R2) multipliers to avoid short lattice repeats
+            // while keeping float32 h21 precision sharp at 4K/8K
+            float nseed = fract(fract(nx * 0.7548777) + fract(ny * 0.5698403)) * 16.0;
             float nz = h21(float2(nseed, fract(dirtSeed * 0.371) * 7.3)) - 0.5;
             src += nz * p.mixDirtNoise * dirtE * 1.6;
             src = mix(src, float3(luma(src)), p.mixDirtNoise * dirtE * 0.5);

@@ -69,7 +69,8 @@ check("Binary uses real Apple VariesWhenParamsAreStatic property key", stringsOu
 check("Binary uses real Apple DesiredProcessingColorInfo property key", stringsOut.contains("DesiredProcessingColorInfo") && !stringsOut.contains("kFxPropertyKey_DesiredProcessingColorInfo"))
 
 func archesForBinary(_ path: String) -> [String] {
-    let (_, out) = runCapture("/usr/bin/lipo", ["-archs", path])
+    let (status, out) = runCapture("/usr/bin/lipo", ["-archs", path])
+    guard status == 0 else { return [] }
     return out.split(whereSeparator: { $0.isWhitespace }).map(String.init)
 }
 
@@ -181,33 +182,47 @@ func checkFxPlugBinary(_ path: String, label: String) {
         return
     }
     for arch in arches {
-        let boolCode = (arch == "arm64") ? "B" : "c"
+        let isArm64 = arch.hasPrefix("arm64")
+        let boolCode = isArm64 ? "B" : "c"
         let (_, otoolOut) = runCapture("/usr/bin/otool", ["-arch", arch, "-ov", path])
-        let selrefs = (arch == "arm64") ? resolveArm64Selrefs(path, arch: arch) : [:]
+        let selrefs = isArm64 ? resolveArm64Selrefs(path, arch: arch) : [:]
         let tileMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxImageTile", selrefs: selrefs)
         let reqMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxImageTileRequest", selrefs: selrefs)
-        let expectedTile: [(String, String)] = [
-            ("imageOrigin", "Q16@0:8"),
-            ("imageSource", "Q16@0:8"),
-            ("parameterID", "I16@0:8"),
-            ("mediaTime", "{?=qiIq}16@0:8"),
-            ("requestError", "@16@0:8"),
-            ("scaleX", "d16@0:8"),
-            ("scaleY", "d16@0:8"),
-        ]
-        let expectedReq: [(String, String)] = [
-            ("initWithSource:time:includeFilters:parameterID:", "@56@0:8Q16{?=qiIq}24\(boolCode)48I52"),
+        let timingMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxRemoteTimingHandler", selrefs: selrefs)
+        let paramMethods = parseObjCMethods(otoolOutput: otoolOut, targetClass: "FxRemoteParameterHandler", selrefs: selrefs)
+        let checks: [(cls: String, methods: [(selector: String, types: String, imp: String)], expected: [(String, String)])] = [
+            ("FxImageTile", tileMethods, [
+                ("imageOrigin", "Q16@0:8"),
+                ("imageSource", "Q16@0:8"),
+                ("parameterID", "I16@0:8"),
+                ("mediaTime", "{?=qiIq}16@0:8"),
+                ("requestError", "@16@0:8"),
+                ("scaleX", "d16@0:8"),
+                ("scaleY", "d16@0:8"),
+                ("metalTextureForDevice:", "@24@0:8@16"),
+            ]),
+            ("FxImageTileRequest", reqMethods, [
+                ("initWithSource:time:includeFilters:parameterID:", "@56@0:8Q16{?=qiIq}24\(boolCode)48I52"),
+            ]),
+            ("FxRemoteTimingHandler", timingMethods, [
+                ("startTimeForEffect:", "v24@0:8^{?=qiIq}16"),
+                ("durationTimeForEffect:", "v24@0:8^{?=qiIq}16"),
+                ("frameDuration:", "v24@0:8^{?=qiIq}16"),
+            ]),
+            ("FxRemoteParameterHandler", paramMethods, [
+                ("addImageReferenceWithName:parameterID:parameterFlags:", "\(boolCode)32@0:8@16I24I28"),
+            ]),
         ]
         var missing: [String] = []
-        for (sel, enc) in expectedTile {
-            let hit = tileMethods.contains { ($0.selector == sel || $0.imp.contains("-[FxImageTile \(sel)]")) && $0.types == enc }
-            if !hit { missing.append("FxImageTile.\(sel)(\(enc))") }
+        var totalExpected = 0
+        for group in checks {
+            for (sel, enc) in group.expected {
+                totalExpected += 1
+                let hit = group.methods.contains { ($0.selector == sel || $0.imp.contains("-[\(group.cls) \(sel)]")) && $0.types == enc }
+                if !hit { missing.append("\(group.cls).\(sel)(\(enc))") }
+            }
         }
-        for (sel, enc) in expectedReq {
-            let hit = reqMethods.contains { ($0.selector == sel || $0.imp.contains("-[FxImageTileRequest \(sel)]")) && $0.types == enc }
-            if !hit { missing.append("FxImageTileRequest.\(sel)(\(enc))") }
-        }
-        check("\(label) [\(arch)] exports exact selector encodings", missing.isEmpty, missing.isEmpty ? "8/8" : "missing: \(missing.joined(separator: ", "))")
+        check("\(label) [\(arch)] exports exact selector encodings", missing.isEmpty, missing.isEmpty ? "\(totalExpected)/\(totalExpected)" : "missing: \(missing.joined(separator: ", "))")
     }
 }
 
@@ -231,19 +246,28 @@ let singleClipFilters = [
 ]
 check("BENDRService reports architectures via lipo", !serviceArches.isEmpty, serviceArches.joined(separator: ", "))
 for arch in serviceArches {
-    let boolCode = (arch == "arm64") ? "B" : "c"
+    let isArm64 = arch.hasPrefix("arm64")
+    let boolCode = isArm64 ? "B" : "c"
     let expectedScheduleTypes = "\(boolCode)64@0:8^@16@24{?=qiIq}32^@56"
     let (_, serviceOtool) = runCapture("/usr/bin/otool", ["-arch", arch, "-ov", binaryPath])
-    let selrefs = (arch == "arm64") ? resolveArm64Selrefs(binaryPath, arch: arch) : [:]
-    if arch == "arm64" {
-        check("Resolved arm64 __objc_selrefs for BENDRService", !selrefs.isEmpty, "\(selrefs.count) selrefs")
+    let selrefs = isArm64 ? resolveArm64Selrefs(binaryPath, arch: arch) : [:]
+    if isArm64 {
+        check("Resolved \(arch) __objc_selrefs for BENDRService", !selrefs.isEmpty, "\(selrefs.count) selrefs")
     }
-    let badSingleClipSchedule = singleClipFilters.contains { cls in
-        parseObjCMethods(otoolOutput: serviceOtool, targetClass: cls, selrefs: selrefs).contains {
-            $0.selector == "scheduleInputs:withPluginState:atTime:error:"
+    var emptySingleClip: [String] = []
+    var badSingleClip: [String] = []
+    for cls in singleClipFilters {
+        let methods = parseObjCMethods(otoolOutput: serviceOtool, targetClass: cls, selrefs: selrefs)
+        if methods.isEmpty { emptySingleClip.append(cls) }
+        if methods.contains(where: { $0.selector == "scheduleInputs:withPluginState:atTime:error:" }) {
+            badSingleClip.append(cls)
         }
     }
-    check("Single-clip filter baseMethods [\(arch)] omit scheduleInputs selector", !badSingleClipSchedule)
+    check(
+        "Single-clip filter baseMethods [\(arch)] parsed non-empty and omit scheduleInputs",
+        emptySingleClip.isEmpty && badSingleClip.isEmpty,
+        (emptySingleClip.isEmpty && badSingleClip.isEmpty) ? "7/7" : "empty=\(emptySingleClip) bad=\(badSingleClip)"
+    )
     let transMethods = parseObjCMethods(otoolOutput: serviceOtool, targetClass: "BENDRTransitionFilter", selrefs: selrefs)
     let transScheduleOk = transMethods.contains {
         $0.selector == "scheduleInputs:withPluginState:atTime:error:" && $0.types == expectedScheduleTypes

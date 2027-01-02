@@ -149,7 +149,9 @@ struct TransitionState: BendrParams {
         let startSec = CMTimeGetSeconds(effectStartCMTime)
         let rel = (hasTiming && startSec.isFinite) ? max(0.0, nowSec - startSec) : nowSec
         let wrapped = rel.truncatingRemainder(dividingBy: 256.0)
-        return Float(wrapped >= 0.0 ? wrapped : (wrapped + 256.0))
+        let pos = wrapped >= 0.0 ? wrapped : (wrapped + 256.0)
+        let f = Float(pos)
+        return (f >= 256.0 || !f.isFinite) ? 0.0 : f
     }
 
     /// Returns chronological timestamps from oldest lookback frame through endTime.
