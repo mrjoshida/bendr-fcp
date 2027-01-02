@@ -18,6 +18,7 @@ public class BENDRSignalLabFilter: NSObject, FxTileableEffect {
     public func properties(_ properties: AutoreleasingUnsafeMutablePointer<NSDictionary?>) throws {
         properties.pointee = [
             kFxPropertyKey_MayRemapTime: false,
+            kFxPropertyKey_VariesWhenParamsAreStatic: true,
             kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.scale.rawValue),
             kFxPropertyKey_DesiredProcessingColorInfo: NSNumber(value: FxImageColorInfo.RGB_GAMMA_VIDEO.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
@@ -111,8 +112,9 @@ public class BENDRSignalLabFilter: NSObject, FxTileableEffect {
         if parmsApi.getFloatValue(&fVal, fromParameter: SignalLabParamID.fieldWarp.rawValue, at: renderTime) { p.fieldWarp = Float(fVal) }
         if parmsApi.getFloatValue(&fVal, fromParameter: SignalLabParamID.fieldHue.rawValue, at: renderTime) { p.fieldHue = Float(fVal) }
 
-        p.time = Float(CMTimeGetSeconds(renderTime))
-        pluginState.pointee = try p.encode() as NSData
+        let startSec = BendrFilterTiming.effectStartSeconds(apiManager: apiManager)
+        p.time = BendrTimedState(params: p, effectStartSec: startSec).resolvedTiming(at: renderTime).shaderTime
+        pluginState.pointee = try BendrTimedState(params: p, effectStartSec: startSec).encode() as NSData
     }
 
         public func destinationImageRect(_ destinationImageRect: UnsafeMutablePointer<FxRect>, sourceImages: [FxImageTile], destinationImage: FxImageTile, pluginState: Data?, at renderTime: CMTime) throws {
@@ -125,11 +127,13 @@ public class BENDRSignalLabFilter: NSObject, FxTileableEffect {
 
     public func renderDestinationImage(_ destinationImage: FxImageTile, sourceImages: [FxImageTile], pluginState: Data?, at renderTime: CMTime) throws {
         guard let pluginState = pluginState,
-              let params = try? SignalLabParams.decode(from: pluginState),
+              let state = try? BendrTimedState<SignalLabParams>.decode(from: pluginState),
               let srcTile = sourceImages.first else {
             return
         }
 
+        var params = state.params
+        params.time = state.resolvedTiming(at: renderTime).shaderTime
         try BENDRSignalLabRenderer.render(destination: destinationImage, source: srcTile, params: params)
     }
 }

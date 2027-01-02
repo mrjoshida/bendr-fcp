@@ -370,6 +370,37 @@ if let oFree = runKernel(name: "bendrCRT", category: "crt", paramsData: &crtFree
     failCount += 1
 }
 
+// 2b. BENDR CRT Arcade Slot Mask curvature (0.09) + rounded-corner SDF parity
+var crtArcade = TestCRTParams()
+crtArcade.outModel = 2.0
+crtArcade.scanlines = 0.65
+crtArcade.maskDark = 0.6
+crtArcade.curvature = 0.2
+crtArcade.cornerRound = 0.15
+crtArcade.vignette = 0.4
+crtArcade.bloom = 0.4
+crtArcade.halation = 0.2
+crtArcade.procRes = SIMD2<Float>(Float(texWidth), Float(texHeight))
+var crtArcadeProt = crtArcade
+crtArcadeProt.frameGuard = 1.0
+if let oArc = runKernel(name: "bendrCRT", category: "crt", paramsData: &crtArcade, paramsLen: MemoryLayout<TestCRTParams>.stride),
+   let oArcProt = runKernel(name: "bendrCRT", category: "crt", paramsData: &crtArcadeProt, paramsLen: MemoryLayout<TestCRTParams>.stride) {
+    let cornerArc = Int(oArc[0]) + Int(oArc[1]) + Int(oArc[2])
+    let topIdx = (3 * texWidth + 128) * 4
+    let topCenterArc = Int(oArc[topIdx]) + Int(oArc[topIdx + 1]) + Int(oArc[topIdx + 2])
+    let cornerProt = Int(oArcProt[0]) + Int(oArcProt[1]) + Int(oArcProt[2])
+    if cornerArc == 0 && topCenterArc > 20 && cornerProt > 20 {
+        print("  ✅ bendrCRT Arcade Slot Mask curvature & corner parity verified (corner=\(cornerArc), topCenter=\(topCenterArc), protectedCorner=\(cornerProt))")
+        passCount += 1
+    } else {
+        print("  ❌ bendrCRT Arcade Slot Mask curvature/corner check failed (corner=\(cornerArc), topCenter=\(topCenterArc), protectedCorner=\(cornerProt))")
+        failCount += 1
+    }
+} else {
+    print("  ❌ bendrCRT Arcade Slot Mask execution failed")
+    failCount += 1
+}
+
 // 3. BENDR Optics photochemical 35mm grain (grainModel=1)
 struct TestOpticsParams {
     var lensCA: Float = 0; var lensStreak: Float = 0; var streakHue: Float = 0

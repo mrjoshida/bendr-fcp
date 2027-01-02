@@ -358,7 +358,11 @@ for path in moefPaths {
         _ = try XMLDocument(contentsOf: URL(fileURLWithPath: path), options: [])
         let xml = try String(contentsOfFile: path, encoding: .utf8)
         let rmZeroOk = xml.contains("<renderModel>0</renderModel>") && !xml.contains("<renderModel>1</renderModel>")
+        let loopOk = !xml.contains("<inpoint>4004 120000 1 0</inpoint>")
+            && xml.contains("<inpoint>12007996 120000 1 0</inpoint>")
+            && xml.contains("<type>7</type>")
         if !rmZeroOk { moefFailures.append("\(label) badRenderModel") }
+        if !loopOk { moefFailures.append("\(label) badLoopEndMarker") }
     } catch {
         moefFailures.append("\(label) parseError:\(error.localizedDescription)")
     }

@@ -145,13 +145,10 @@ struct TransitionState: BendrParams {
     /// Returns transition-local time wrapped inside [0, 256) in Double before Float conversion
     /// so float32 hash functions stay sharp on 01:00:00:00+ timelines and untimed lookbacks.
     func localShaderTime(atTimeSec nowSec: Double) -> Float {
-        guard nowSec.isFinite else { return 0.0 }
-        let startSec = CMTimeGetSeconds(effectStartCMTime)
-        let rel = (hasTiming && startSec.isFinite) ? max(0.0, nowSec - startSec) : nowSec
-        let wrapped = rel.truncatingRemainder(dividingBy: 256.0)
-        let pos = wrapped >= 0.0 ? wrapped : (wrapped + 256.0)
-        let f = Float(pos)
-        return (f >= 256.0 || !f.isFinite) ? 0.0 : f
+        BendrTiming.localShaderTime(
+            nowSec: nowSec,
+            startSec: hasTiming ? CMTimeGetSeconds(effectStartCMTime) : nil
+        )
     }
 
     /// Returns chronological timestamps from oldest lookback frame through endTime.

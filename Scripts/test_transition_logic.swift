@@ -8,6 +8,7 @@ let rootURL = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 
 let productionFiles = [
     "Shared/BendrPluginState.swift",
+    "Shared/BendrTiming.swift",
     "Shared/BendrTexturePool.swift",
     "BENDRTransitionService/BENDRTransitionParams.swift",
     "BENDRTransitionService/BENDRTransitionAlignment.swift",
@@ -186,6 +187,33 @@ expect(tLocalUntimed >= 0.0 && tLocalUntimed < 256.0 && abs(tLocalUntimed - 16.0
 expect(tLocalNeg >= 0.0 && tLocalNeg < 256.0, "TransitionState.localShaderTime wraps negative lookback in [0,256)", "\(tLocalNeg)")
 expect(tLocalTinyNeg >= 0.0 && tLocalTinyNeg < 256.0, "TransitionState.localShaderTime wraps tiny negative strictly inside [0,256)", "\(tLocalTinyNeg)")
 expect(tLocalNaN == 0.0, "TransitionState.localShaderTime guards NaN")
+
+// 8b. Shared BendrTiming helpers (used by all 7 single-clip filters and BENDR Transition)
+expect(abs(BendrTiming.effectLocalSeconds(nowSec: 3669.5, startSec: 3669.0) - 0.5) < 1e-9, "BendrTiming.effectLocalSeconds computes offset relative to effect start")
+expect(BendrTiming.effectLocalSeconds(nowSec: 3668.0, startSec: 3669.0) == 0.0, "BendrTiming.effectLocalSeconds clamps pre-start to 0")
+expect(abs(BendrTiming.effectLocalSeconds(nowSec: 3669.5, startSec: nil) - 3669.5) < 1e-9, "BendrTiming.effectLocalSeconds falls back to raw time when untimed")
+expect(BendrTiming.effectLocalSeconds(nowSec: .nan, startSec: 1.0) == 0.0, "BendrTiming.effectLocalSeconds guards NaN nowSec")
+expect(abs(BendrTiming.localShaderTime(nowSec: 3669.5, startSec: 3669.0) - 0.5) < 1e-5, "BendrTiming.localShaderTime matches 0.5s at 01:01:09.5 with start=3669s")
+expect(abs(BendrTiming.localShaderTime(nowSec: 3669.5, startSec: nil) - 85.5) < 1e-4, "BendrTiming.localShaderTime wraps untimed 3669.5s to 85.5s")
+expect(BendrTiming.wrappedShaderTime(seconds: 256.0) == 0.0, "BendrTiming.wrappedShaderTime wraps exact 256.0 to 0.0")
+let wrappedTinyNeg = BendrTiming.wrappedShaderTime(seconds: -1e-8)
+expect(wrappedTinyNeg >= 0.0 && wrappedTinyNeg < 256.0, "BendrTiming.wrappedShaderTime wraps tiny negative strictly into [0,256)")
+expect(BendrTiming.wrappedShaderTime(seconds: .infinity) == 0.0 && BendrTiming.wrappedShaderTime(seconds: 10.0, period: 0.0) == 0.0, "BendrTiming.wrappedShaderTime guards non-finite and zero period")
+
+struct MockFilterParams: Codable { var time: Float = 0.0; var gain: Float = 1.5 }
+let encodedTimed = try? BendrTimedState(params: MockFilterParams(time: 0.0, gain: 2.25), effectStartSec: 1.0).encode()
+if let data = encodedTimed, let decoded = try? BendrTimedState<MockFilterParams>.decode(from: data) {
+    let t0 = decoded.resolvedTiming(at: CMTime(value: 24, timescale: 24)).shaderTime
+    let t8 = decoded.resolvedTiming(at: CMTime(value: 32, timescale: 24)).shaderTime
+    let t33 = decoded.resolvedTiming(at: CMTime(value: 57, timescale: 24)).shaderTime
+    expect(
+        decoded.params.gain == 2.25 && abs(t0 - 0.0) < 1e-5 && abs(t8 - (8.0 / 24.0)) < 1e-4 && abs(t33 - (33.0 / 24.0)) < 1e-4,
+        "BendrTimedState animates per-frame time from cached pluginState",
+        String(format: "t0=%.3f t8=%.3f t33=%.3f", t0, t8, t33)
+    )
+} else {
+    expect(false, "BendrTimedState encode/decode round-trip")
+}
 
 expect(TransitionState.effectiveMaxLookback(frameDurationSec: 1.0/24.0) == 12, "effectiveMaxLookback 24fps == 12")
 expect(TransitionState.effectiveMaxLookback(frameDurationSec: 1.0/30.0) == 15, "effectiveMaxLookback 30fps == 15")
