@@ -199,6 +199,8 @@ func checkFxPlugBinary(_ path: String, label: String) {
                 ("requestError", "@16@0:8"),
                 ("scaleX", "d16@0:8"),
                 ("scaleY", "d16@0:8"),
+                ("colorSpace", "^{CGColorSpace=}16@0:8"),
+                ("colorSpaceType", "Q16@0:8"),
                 ("metalTextureForDevice:", "@24@0:8@16"),
             ]),
             ("FxImageTileRequest", reqMethods, [
@@ -317,6 +319,7 @@ for path in motrPaths {
         let dzBNodes = (try? doc.nodes(forXPath: "//scenenode[@name='Transition B']//parameter[@name='Drop Zone Type' and @id='321']")) as? [XMLElement] ?? []
         let dzAOk = dzANodes.count == 1 && dzANodes[0].attribute(forName: "value")?.stringValue == "1"
         let dzBOk = dzBNodes.count == 1 && dzBNodes[0].attribute(forName: "value")?.stringValue == "2"
+        let rmZeroOk = motrXml.contains("<renderModel>0</renderModel>") && !motrXml.contains("<renderModel>1</renderModel>")
         let ok = motrXml.contains("name=\"Transition A\"")
             && motrXml.contains("name=\"Transition B\"")
             && motrXml.contains("id=\"9200\"")
@@ -326,12 +329,41 @@ for path in motrPaths {
             && dzAOk
             && dzBOk
             && audioOk
-        if !ok { motrFailures.append("\(label) invalid(first=\(channels.first ?? "nil"),dzA=\(dzAOk),dzB=\(dzBOk),audio=\(audioOuts.joined(separator: ",")))") }
+            && rmZeroOk
+        if !ok { motrFailures.append("\(label) invalid(first=\(channels.first ?? "nil"),dzA=\(dzAOk),dzB=\(dzBOk),audio=\(audioOuts.joined(separator: ",")),rm0=\(rmZeroOk))") }
     } catch {
         motrFailures.append("\(label) parseError:\(error.localizedDescription)")
     }
 }
-check("All 16 transition .motr files valid XML (base + 15 presets)", motrPaths.count == 16 && motrFailures.isEmpty, motrFailures.isEmpty ? "\(motrPaths.count)/16" : "count=\(motrPaths.count) failures=\(motrFailures.joined(separator: "; "))")
+check("All 16 transition .motr files valid XML with renderModel=0 (base + 15 presets)", motrPaths.count == 16 && motrFailures.isEmpty, motrFailures.isEmpty ? "\(motrPaths.count)/16" : "count=\(motrPaths.count) failures=\(motrFailures.joined(separator: "; "))")
+
+// 3c. Verify all 52 installed effect .moef files parse as valid XML with renderModel=0
+let effectsRoot = "\(NSHomeDirectory())/Movies/Motion Templates.localized/Effects.localized"
+var moefPaths: [String] = []
+if let cats = try? fm.contentsOfDirectory(atPath: effectsRoot) {
+    for cat in cats.sorted() where cat == "BENDR" || cat.hasPrefix("BENDR - ") {
+        let catDir = "\(effectsRoot)/\(cat)"
+        if let entries = try? fm.contentsOfDirectory(atPath: catDir) {
+            for entry in entries.sorted() {
+                let p = "\(catDir)/\(entry)/\(entry).moef"
+                if fm.fileExists(atPath: p) { moefPaths.append(p) }
+            }
+        }
+    }
+}
+var moefFailures: [String] = []
+for path in moefPaths {
+    let label = URL(fileURLWithPath: path).lastPathComponent
+    do {
+        _ = try XMLDocument(contentsOf: URL(fileURLWithPath: path), options: [])
+        let xml = try String(contentsOfFile: path, encoding: .utf8)
+        let rmZeroOk = xml.contains("<renderModel>0</renderModel>") && !xml.contains("<renderModel>1</renderModel>")
+        if !rmZeroOk { moefFailures.append("\(label) badRenderModel") }
+    } catch {
+        moefFailures.append("\(label) parseError:\(error.localizedDescription)")
+    }
+}
+check("All 52 effect .moef files valid XML with renderModel=0 (7 core + 45 presets)", moefPaths.count == 52 && moefFailures.isEmpty, moefFailures.isEmpty ? "\(moefPaths.count)/52" : "count=\(moefPaths.count) failures=\(moefFailures.joined(separator: "; "))")
 
 // 4. Load shipped precompiled default.metallib directly on GPU and verify all 8 kernels via reflection
 guard let device = MTLCreateSystemDefaultDevice() else {

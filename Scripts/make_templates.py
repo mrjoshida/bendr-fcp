@@ -110,6 +110,8 @@ def get_params_for_plugin(name):
     return params
 
 def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overrides=None):
+    # renderModel=0 matches Apple's built-in FCP templates (248/258 .moef, 169/169 .motr),
+    # delivers gamma-encoded Rec. 709 matching WebGL, and is bit-identical to 1 in Wide Gamut HDR.
     if params is None:
         params = []
     if overrides is None:
@@ -195,7 +197,7 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 <description>{plugin_desc}</description>
 
 <scene>
-	<renderModel>1</renderModel>
+	<renderModel>0</renderModel>
 	<sceneSettings>
 		<width>1920</width>
 		<height>1080</height>
@@ -424,6 +426,8 @@ def generate_moef_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 """
 
 def generate_motr_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overrides=None):
+    # renderModel=0 matches Apple's built-in FCP templates (169/169 .motr), delivers
+    # gamma-encoded Rec. 709 matching WebGL, and is bit-identical to 1 in Wide Gamut HDR.
     if params is None:
         params = []
     if overrides is None:
@@ -511,7 +515,7 @@ def generate_motr_xml(plugin_name, plugin_uuid, plugin_desc, params=None, overri
 <description>{plugin_desc}</description>
 
 <scene>
-	<renderModel>1</renderModel>
+	<renderModel>0</renderModel>
 	<sceneSettings>
 		<width>1920</width>
 		<height>1080</height>

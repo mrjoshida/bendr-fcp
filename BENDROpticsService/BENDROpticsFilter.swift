@@ -19,6 +19,7 @@ public class BENDROpticsFilter: NSObject, FxTileableEffect {
         properties.pointee = [
             kFxPropertyKey_MayRemapTime: false,
             kFxPropertyKey_PixelTransformSupport: NSNumber(value: FxPixelTransformSupport.scale.rawValue),
+            kFxPropertyKey_DesiredProcessingColorInfo: NSNumber(value: FxImageColorInfo.RGB_GAMMA_VIDEO.rawValue),
             kFxPropertyKey_NeedsFullBuffer: true
         ] as NSDictionary
     }

@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <CoreMedia/CoreMedia.h>
 #import <Metal/Metal.h>
 
@@ -144,6 +145,8 @@ typedef NS_OPTIONS(UInt32, FxParameterFlags) {
 @property (readonly, nullable) NSError *requestError;
 @property (readonly) double scaleX;
 @property (readonly) double scaleY;
+@property (readonly, nullable) CGColorSpaceRef colorSpace;
+@property (readonly) NSUInteger colorSpaceType;
 - (nullable id<MTLTexture>)metalTextureForDevice:(id<MTLDevice> _Nonnull)device NS_SWIFT_NAME(metalTexture(for:));
 @end
 
